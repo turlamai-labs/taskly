@@ -262,11 +262,11 @@ Offline `done`, `undone`, and `rm` now accept an explicit prepared V6 `--db` pat
 
 ### Legacy add/update aliases for explicit V6 files (candidate)
 
-Offline `add` and `update` accept explicit prepared V6 `--db` with the existing argument parser and output formats. Creation is one shared V6 transaction including notes, deadline and reminder. As in V5, a specified list must resolve and the first project is the default when present; an empty V6 workspace instead accepts project-free Inbox capture. A legacy due date is a deadline, not a start date; adding a deadline to Inbox/Someday transitions to Anytime. Update retains existing start, recurrence, monthly anchor, completion history and richer detail fields, rejects deadlines preceding the existing start, and retains the time for pure-date updates. Unlike the old V5 clear-due quirk, removing an existing V6 deadline clears its associated reminder; a new or changed time without a deadline is rejected. An unchanged dormant migrated reminder time may be retained. No partial add on validation failure, no implicit selection or V5 fallback. Legacy project mutation and production/concurrent CLI routing remain unqualified.
+Offline `add` and `update` accept explicit prepared V6 `--db` with the existing argument parser and output formats. Creation is one shared V6 transaction including notes, deadline and reminder. As in V5, a specified list must resolve and the first project is the default when present; an empty V6 workspace instead accepts project-free Inbox capture. A legacy due date is a deadline, not a start date; adding a deadline to Inbox/Someday transitions to Anytime. Update retains existing start, recurrence, monthly anchor, completion history and richer detail fields, rejects deadlines preceding the existing start, and retains the time for pure-date updates. Unlike the old V5 clear-due quirk, removing an existing V6 deadline clears its associated reminder; a new or changed time without a deadline is rejected. An unchanged dormant migrated reminder time may be retained. No partial add on validation failure. The canonical product selection routes legacy aliases to V6 by default; an explicit --db overrides it. All selected-file operations use the shared offline lease and require the desktop to be closed.
 
 ### Legacy project aliases for explicit V6 files (candidate)
 
-Offline `mklist` and `rmlist` accept explicit prepared V6 `--db` paths. `mklist` creates an unassigned-area project using the existing project transaction and name rule, supports legacy icon and color flags, and normalizes unsigned 32-bit ARGB to signed storage; invalid or nonintegral colors are rejected. Duplicate names within the unassigned area are rejected under V6 rules (database exit 4). Explicit `rmlist` retains the legacy destructive meaning: remove the project and all its tasks in one transaction with foreign keys enabled, clearing associated task plans, focus, order and project links. Surviving predecessor successor IDs remain historical tombstones; unrelated tasks are untouched. Missing valid positive ID returns deleted false and exit 0. This is intentionally distinct from the ordinary V6 GUI/DTO delete-project action, which retains tasks by detaching them. Legacy output forms are retained. All legacy database command names now have explicit offline V6 adapters; runtime/golden verification, automatic selected-database routing and concurrent desktop/CLI use remain unqualified.
+Offline `mklist` and `rmlist` accept explicit prepared V6 `--db` paths. `mklist` creates an unassigned-area project using the existing project transaction and name rule, supports legacy icon and color flags, and normalizes unsigned 32-bit ARGB to signed storage; invalid or nonintegral colors are rejected. Duplicate names within the unassigned area are rejected under V6 rules (database exit 4). Explicit `rmlist` retains the legacy destructive meaning: remove the project and all its tasks in one transaction with foreign keys enabled, clearing associated task plans, focus, order and project links. Surviving predecessor successor IDs remain historical tombstones; unrelated tasks are untouched. Missing valid positive ID returns deleted false and exit 0. This is intentionally distinct from the ordinary V6 GUI/DTO delete-project action, which retains tasks by detaching them. Legacy output forms are retained. All legacy database command names have explicit offline V6 adapters; automatic product-selected routing is defined below. Concurrent desktop/CLI use remains blocked by the shared exclusive lease and is not qualified.
 
 ### Explicit host selection (development candidate)
 
@@ -296,9 +296,9 @@ setting alone. DTO reads and legacy reads use read-only
 sessions; mutations and export hold the lease through connection close.
 Copy upgrade/recovery holds the source lease through publication. A busy
 source or invalid root returns database exit 4; legacy list JSON retains
-its historical empty-array open-error prefix. No default production GUI
-integration or implicit V6 routing is enabled. The offline journal checks
-and close-other-writers requirement remain. Do not use this as a live
+its historical empty-array open-error prefix. This E2E-only environment
+override does not enable product default routing by itself; see below. The
+offline journal checks and close-other-writers requirement remain. Do not use this as a live
 multi-writer or network synchronization mechanism.
 
 ### Product local access coordination
@@ -316,11 +316,18 @@ An isolated E2E verifier may still configure a custom absolute lease
 root when there is no canonical product selection record; an existing
 canonical record takes precedence even with the test gate enabled.
 
-Once `~/.taskly/planning-selection.json` exists (including malformed or
-missing-target records), old database commands without an explicit
-`--db` fail with exit 4 rather than silently using the remembered V5
-file. Explicit V5 paths retain their old semantics. Use
-`planning snapshot '{"day":"2026-12-10","view":"all","project":null}' --selection FILE`
-with the actual selection file, or an explicit `--db PATH`. The CLI
-never changes selection. No live multi-writer, hostile-process, cross-user
-or network-filesystem coordination is claimed.
+For legacy database commands (`list`, `ls`, `lists`, `search`, `add`,
+`update`, `done`, `undone`, `rm`, `mklist`, `rmlist`), the canonical
+`~/.taskly/planning-selection.json` is resolved once per invocation when
+`--db` is omitted. A valid selected V6 database becomes the default target;
+all reads and writes use the same offline V6 adapters and the shared local
+lease. The desktop and other writers must be closed first; a busy lease
+returns database exit 4. A malformed, missing-target or non-V6 selection
+also returns database exit 4, with no fallback to the remembered V5 path,
+default database or another file. The CLI never changes selection metadata.
+An explicit `--db PATH` always overrides selection and retains the explicit
+V5 path behavior. When no canonical selection exists, the previous V5
+configuration/default path remains unchanged. The `planning` DTO namespace
+continues to support explicit `--selection FILE`; it does not silently
+change selection. This is offline selected-database routing, not live
+multi-writer, hostile-process, cross-user or network-filesystem coordination.
