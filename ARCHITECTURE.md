@@ -12,6 +12,64 @@ Apple native delivery uses Rivet + SwiftUI for iOS/iPadOS, then macOS after devi
 
 Product evolution precedes large UI porting: specify Inbox, start versus deadline, deferred/Someday tasks and recurring tasks before any schema change; preserve old database/backup/CLI semantics with migration tests. Share SwiftUI components among Apple platforms, adapt navigation to size class, retain separate Glaze presentation for non-Apple desktops. No raw active WAL file synchronization; coordinated launch does not imply realtime sync.
 
+## Owner decision — 2026-12-13: Directory and Server (#213)
+
+This is the approved **target architecture**, not a shipped synchronization
+or deployment feature. Finish the current V6 desktop acceptance/cutover
+(#169, #167) without adding new schema or release scope. The existing
+local-file behavior remains until a tested migration to Directory mode.
+
+Only two user-facing storage modes:
+
+| Mode | User chooses | Storage and transport |
+|---|---|---|
+| Directory | Ordinary local folder or provider-backed folder | Private local transactional SQLite store; portable workspace data and immutable change batches in the chosen directory |
+| Server | Authenticated Taskly Server URL | Host-owned transactional SQLite store; same logical business/sync protocol over HTTPS |
+
+Ordinary local use is Directory mode, not a third mode. Cloud-file
+providers (e.g. iCloud Drive, OneDrive, Dropbox, Syncthing) transfer files
+outside Taskly; no provider-specific sync engine or API integration.
+Availability, sandbox permissions, placeholder files and refresh timing
+differ by platform and require real qualification. Browser/PWA access
+targets Server mode; no claim of universal browser directory access.
+
+Share the Racket business core and logical sync model across both modes.
+Directory publication must never replicate live SQLite, WAL, SHM, locks
+or private device credentials. Each device publishes immutable,
+independently identified operations and imports through validated local
+transactions. Server mode may initially be online-only; offline
+replication later uses the same logical operations. Server is the
+authoritative service in that mode, not a separate sync implementation.
+SSE is an invalidation hint; missed notifications cannot lose changes.
+
+Before implementation, establish stable workspace/entity/device/operation
+identities, causal revisions, durable transactional outbox, idempotency,
+tombstones, recoverable conflicts, and snapshot/rejoin semantics. Integer
+SQLite row IDs and process-local generation tokens are not global
+identities. Do not silently resolve concurrent edits by last writer or
+wall-clock time. Do not mix independent Directory and Server histories
+for the same workspace without explicit, verified transfer. Define
+provider trust, encryption/key handling and tamper/corruption recovery
+before release. Retain existing verified backup and migration semantics.
+
+Taskly Server is a host-neutral service using the same core, embeddable
+on desktop or independently headless (including Docker on amd64/arm64).
+The existing Web UI may be reused with a browser capability adapter.
+Server HTTP routes must allowlist business operations, authenticate and
+authorize access, protect sessions, and use HTTPS for remote access.
+Never expose desktop filesystem/picker, update, OS or E2E endpoints.
+The current desktop HTTP development adapter is **not** this server.
+No mandatory account, Docker, official cloud, proprietary provider,
+network penetration service, microservices or additional database engine.
+
+Implementation order: V6 acceptance, logical protocol and simulated
+replicas, Directory adapter, secure headless Server + Web + Docker,
+then native/mobile/PWA and remote CLI/Agent qualification. No separate
+mandatory startup page (#161); extend the existing main-canvas data
+selection flow when implementation is ready. #213 owns the new queue;
+#168 still owns Apple native delivery. Do not claim support before
+runtime, security, recovery and platform acceptance.
+
 ## Decision (desktop baseline)
 
 Taskly converged from three duplicated application implementations toward

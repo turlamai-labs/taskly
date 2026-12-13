@@ -14,6 +14,18 @@ This is a **non-commercial development product**. The previous 2026-10 authoriza
 
 Use Rivet + shared SwiftUI for iOS/iPadOS, then macOS after device and parity qualification; keep current Glaze desktop releases, and retain Glaze on Windows/Linux. Product planning improvements precede schema changes and broad UI porting. Import `racket/taskly/business-backend.rkt` from mobile; never import the desktop signed updater into App Store bundles. Separate host dependencies, shared domain and data format. See ARCHITECTURE.md and #168. This is a development decision, not a supported-platform or release claim.
 
+## Owner decision — 2026-12-13 storage and synchronization (#213)
+
+The approved target has exactly two storage modes: Directory (ordinary local
+or provider-synced folder) and Server (authenticated HTTPS to the shared
+headless/embedded service, including Docker and Web/PWA). Ordinary local use
+belongs to Directory; do not implement a third mode. One Racket business core
+and one logical synchronization model; no raw live SQLite/WAL replication,
+provider-specific sync integrations, or mandatory server/account. See
+ARCHITECTURE.md for the technical boundary and #213 for the delivery queue.
+Finish current V6 acceptance and release first; do not claim unimplemented
+sync, mobile, browser or Docker support. Preserve #161's main-canvas design.
+
 ## Required policy discovery at each slice
 
 Before starting the next bounded slice, refresh remote state safely and re-read
