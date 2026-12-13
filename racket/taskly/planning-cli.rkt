@@ -47,13 +47,10 @@
 ;; A present but malformed, missing-target or non-V6 selection is an error;
 ;; never silently fall back to the remembered V5 database.
 (define (product-selected-v6-path)
-  (and (product-planning-selection-present?)
-       (with-handlers ([exn:fail?
-                        (lambda (_) (db-fail "Planning selection is missing, invalid or not V6."))])
-         (define target (read-planning-selection (product-planning-selection-file)))
-         (unless (and target (explicit-v6-file? (path->string target)))
-           (db-fail "Planning selection is missing, invalid or not V6."))
-         (path->string target))))
+  (with-handlers ([exn:fail?
+                   (lambda (_) (db-fail "Planning selection is missing, invalid or not V6."))])
+    (and (product-planning-selection-present?)
+         (resolve-selected-v6 (path->string (product-planning-selection-file))))))
 
 ;; A product CLI always participates in the same local lease as the GUI.
 ;; Historical custom roots are retained only for isolated E2E fixtures;

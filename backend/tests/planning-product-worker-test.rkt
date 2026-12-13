@@ -92,6 +92,11 @@
        (define result (run-local args))
        (check-equal? (car result) 4 (caddr result))
        (check-equal? (hash-ref (string->jsexpr (caddr result)) 'exitCode) 4))
+     ;; The no-path legacy read follows the selected V6 file too, but fails
+     ;; with the historical [] prefix while the GUI owns the shared lease.
+     (define busy-list (run-local (list "list" "--json")))
+     (check-equal? (car busy-list) 4 (caddr busy-list))
+     (check-equal? (cadr busy-list) (format "[]~n"))
      (check-equal? (run-child explicit) 4)
      ;; Even an inherited development gate/custom root cannot override
      ;; coordination with the persisted canonical selection.

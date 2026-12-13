@@ -296,8 +296,9 @@ setting alone. DTO reads and legacy reads use read-only
 sessions; mutations and export hold the lease through connection close.
 Copy upgrade/recovery holds the source lease through publication. A busy
 source or invalid root returns database exit 4; legacy list JSON retains
-its historical empty-array open-error prefix. This E2E-only environment override does not enable product default routing by itself; see the product-selection behavior below. The offline journal checks
-and close-other-writers requirement remain. Do not use this as a live
+its historical empty-array open-error prefix. This E2E-only environment
+override does not enable product default routing by itself; see below. The
+offline journal checks and close-other-writers requirement remain. Do not use this as a live
 multi-writer or network synchronization mechanism.
 
 ### Product local access coordination

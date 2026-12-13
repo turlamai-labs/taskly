@@ -451,8 +451,8 @@
           (displayln (format "Task ~a did not exist" id))))
   0)
 
-;; Only explicit, recognized V6 files use the new transition adapter.
-;; The established V5 parser and output format are shared unchanged.
+;; Only recognized V6 files (explicit or product-selected) use the new
+;; transition adapter. The established V5 parser/output remains unchanged.
 (define (cmd-v6-completion a completed? db-path)
   (define flags (cli-args-flags a))
   (define id (parse-id (cli-args-positionals a) (if completed? "done" "undone")))
