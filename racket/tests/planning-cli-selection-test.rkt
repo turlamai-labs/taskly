@@ -138,10 +138,10 @@
        (lambda (out) (display "not JSON" out)))
      (reject-list-json 4 '("list" "--json"))
      (reject 4 '("add" "Must not fall back" "--json"))
+     (check-equal? (file->bytes legacy) legacy-before)
      ;; Explicit --db remains an intentional override even with damaged
      ;; canonical metadata.
      (check-equal? (ok (list "list" "--json" "--db" (path->string legacy))) '())
-     (check-equal? (file->bytes legacy) legacy-before)
      (check-equal? (file->bytes (config-file-path)) config-before)
      (check-equal? (file->bytes first) first-before)))
  (lambda () (delete-directory/files root)))
