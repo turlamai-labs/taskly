@@ -27,16 +27,9 @@
     (unless (and (hash? value) (eof-object? (read-json in)))
       (bad "Expected exactly one JSON object."))
     value))
-(define (assert-offline-file path)
-  (unless (file-exists? path) (db-fail "Planning database does not exist."))
-  ;; This is a conservative preflight, NOT an interprocess lock.
-  (for ([suffix (in-list '("-wal" "-shm" "-journal"))])
-    (define sidecar (string-append (path->string path) suffix))
-    (when (or (file-exists? sidecar) (directory-exists? sidecar) (link-exists? sidecar))
-      (db-fail "Close the database and resolve its journals before offline planning access."))))
 ;; A raw SQLite header is only a routing hint, never schema validation.
 ;; Avoid opening an unrelated V5 database merely to choose its adapter.
-;; For V6, reject sidecars before any SQLite connection is established.
+;; For V6, reject sidecars under the lease before SQLite is opened.
 ;; The authoritative version check below still runs inside SQLite.
 (define (explicit-v6-file? raw)
   (and (string? raw)
@@ -68,9 +61,8 @@
                        (on-open-error
                         (exn:fail:taskly (exn-message e)
                                          (exn-continuation-marks e) 'database 4)))])
-      (assert-offline-file path)
       (open-planning-session path #:read-only? read-only?
-                             #:lease-root (cli-lease-root))))
+                             #:lease-root (cli-lease-root) #:offline? #t)))
   (dynamic-wind void (lambda () (proc s)) (lambda () (close-planning-session! s))))
 (define (with-offline-v6-projection raw proc on-open-error)
   (with-planning (path->complete-path raw)

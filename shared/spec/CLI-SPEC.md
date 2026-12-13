@@ -306,7 +306,10 @@ multi-writer or network synchronization mechanism.
 V6 CLI database reads, mutations, export and recovery/upgrade source
 access now use the same default exclusive local lease directory as the
 product desktop, `~/.taskly/planning-locks` (the application's effective
-home on Windows). No environment setup is required. Close the desktop
+home on Windows). No environment setup is required. The offline session acquires this
+lease before checking for WAL, SHM or rollback-journal sidecars and before
+opening SQLite. A sidecar refusal releases the acquired lease without
+opening the database or deleting its journals. Close the desktop
 completely before operating on its active database. Busy access returns
 database exit 4, with the existing legacy JSON list failure prefix.
 An isolated E2E verifier may still configure a custom absolute lease

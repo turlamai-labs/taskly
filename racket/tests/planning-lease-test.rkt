@@ -57,6 +57,36 @@
    (check-exn exn:fail:taskly? (lambda () (open-planning-session legacy #:lease-root locks)))
    (check-equal? (child-attempt legacy locks) 0)
    (check-equal? (file->bytes legacy) legacy-before)
+   ;; Offline opening must take the lease before journal preflight, and
+   ;; release it even when a journal causes refusal. Never open SQLite or
+   ;; remove a sidecar in either failure path.
+   (define offline-before (file->bytes database))
+   (define (message-matches? pattern)
+     (lambda (e) (and (database-error? e) (regexp-match? pattern (exn-message e)))))
+   (check-exn (message-matches? #rx"requires a database lease")
+              (lambda () (open-planning-session database #:offline? #t)))
+   (for ([suffix (in-list '("-wal" "-shm" "-journal"))])
+     (define marker (string-append (path->string database) suffix))
+     (define held-offline (acquire-planning-lease! database locks))
+     (dynamic-wind
+       void
+       (lambda ()
+         (call-with-output-file marker (lambda (out) (display "unresolved journal" out)))
+         (check-exn (message-matches? #rx"already in use")
+                    (lambda () (open-planning-session database #:lease-root locks #:offline? #t)))
+         (check-equal? (file->string marker) "unresolved journal"))
+       (lambda () (release-planning-lease! held-offline)))
+     (check-exn (message-matches? #rx"resolve its journals")
+                (lambda () (open-planning-session database #:lease-root locks #:offline? #t)))
+     (check-equal? (child-attempt database locks) 0)
+     (check-equal? (file->string marker) "unresolved journal")
+     (check-equal? (file->bytes database) offline-before)
+     (delete-file marker))
+   (define offline-ok (open-planning-session database #:read-only? #t #:lease-root locks #:offline? #t))
+   (dynamic-wind void
+     (lambda () (check-equal? (child-attempt database locks) 4))
+     (lambda () (close-planning-session! offline-ok)))
+   (check-equal? (child-attempt database locks) 0)
    (define s (open-planning-session database #:lease-root locks))
    (dynamic-wind void
      (lambda ()

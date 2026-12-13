@@ -21,10 +21,21 @@
 (struct planning-detail (id project title notes priority tags subtasks url due-time created-at completed plan completed-on) #:transparent)
 (define (fail message) (raise-taskly 'validation 2 message))
 (define (opt v) (if (sql-null? v) #f v))
-(define (open-planning-session path #:read-only? [read-only? #f] #:lease-root [lease-root #f])
+(define (offline-fail message) (raise-taskly 'database 4 message))
+(define (assert-offline-file path)
+  (unless (file-exists? path) (offline-fail "Planning database does not exist."))
+  ;; Run after the cooperative lease and before SQLite opens.
+  (for ([suffix (in-list '("-wal" "-shm" "-journal"))])
+    (define sidecar (string-append (path->string path) suffix))
+    (when (or (file-exists? sidecar) (directory-exists? sidecar) (link-exists? sidecar))
+      (offline-fail "Close the database and resolve its journals before offline planning access."))))
+(define (open-planning-session path #:read-only? [read-only? #f]
+                               #:lease-root [lease-root #f] #:offline? [offline? #f])
   ;; No implicit creation or migration: caller explicitly prepares a
   ;; separate candidate first. Never open the active v5 database here.
   (unless (file-exists? path) (fail "Planning candidate does not exist."))
+  (when (and offline? (not lease-root))
+    (offline-fail "Offline planning requires a database lease."))
   (define held (and lease-root (acquire-planning-lease! path lease-root)))
   (define conn #f)
   (with-handlers ([exn?
@@ -33,6 +44,7 @@
                      (when conn (disconnect conn))
                      (when held (release-planning-lease! held))
                      (raise e))])
+    (when offline? (assert-offline-file (path->complete-path path)))
     (set! conn (sqlite3-connect #:database path #:mode (if read-only? 'read-only 'read/write)))
     (unless (= (query-value conn "PRAGMA user_version") 6)
       (fail "Planning session requires a prepared v6 candidate."))
