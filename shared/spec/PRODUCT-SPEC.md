@@ -613,6 +613,17 @@ product entry but does not yet change the packaged entry's default owner.
 The CLI shared default lease path, ordinary native-carrier verification,
 settings/reminder delivery and release checks remain cutover gates.
 
+The native startup verifier runs a separate trusted product worker and
+opens the ordinary root page over Glaze GLZ1 (no HTTP adapter, hash-based
+planning override or E2E gate). With a disposable canonical selection,
+it observes the page-driven activation from unbound to generation one,
+checks the native capture popup reaches its normal ready title, captures
+both windows, and verifies that selection metadata is preserved, no
+legacy default database is created, and the database lease can be
+reacquired after teardown. This is a startup/carrier smoke test, not
+proof of visual correctness, native keyboard delivery, popup submission,
+or the installed application's complete lifecycle.
+
 ### Product reminder delivery candidate
 
 The product host owns one reminder timer (60 seconds, plus activation

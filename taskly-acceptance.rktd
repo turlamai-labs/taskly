@@ -71,6 +71,13 @@
              (evidence . (".glaze/verify/taskly-recovery-invalid.png"
                           ".glaze/verify/taskly-recovery-new.png"
                           ".glaze/verify/taskly-recovery-restored.png")))
+     #hasheq((id . planning-product-native)
+             (kind . web-ui)
+             (platforms . (windows macos linux))
+             (command . ("racket" "verify-planning-product-native.rkt"))
+             (timeout-seconds . 240)
+             (evidence . (".glaze/verify/taskly-product-native-workspace.png"
+                          ".glaze/verify/taskly-product-native-capture.png")))
      #hasheq((id . release-update)
              (kind . release)
              (platforms . (windows macos linux))
