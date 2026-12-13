@@ -4,7 +4,7 @@
 ;; Reads taskly-acceptance.rktd, runs every suite declared for the current
 ;; platform, and archives per-suite logs plus a summary under
 ;; .glaze/acceptance/. A suite passes only when its command exits 0 AND
-;; every declared evidence file exists afterwards. Any failure exits 1.
+;; every declared evidence file is freshly produced and nonempty. Any failure exits 1.
 ;;
 ;; Run from the repository root: racket scripts/acceptance/run-suites.rkt
 
@@ -13,7 +13,8 @@
          racket/port
          racket/runtime-path
          racket/string
-         racket/system)
+         racket/system
+         "fresh-evidence.rkt")
 
 (define-runtime-path manifest-path "../../taskly-acceptance.rktd")
 
@@ -29,6 +30,8 @@
 
 (define evidence-root (build-path (current-directory) ".glaze" "acceptance"))
 (make-directory* evidence-root)
+(define summary-path (build-path evidence-root "summary.json"))
+(clear-evidence! summary-path)
 
 (define version
   (string-trim (file->string (build-path (current-directory) "VERSION"))))
@@ -51,6 +54,9 @@
   (define cmd (map expand (hash-ref suite 'command)))
   (define timeout (hash-ref suite 'timeout-seconds 600))
   (define log-path (build-path evidence-root (string-append (symbol->string sid) ".log")))
+  (define declared-evidence (hash-ref suite 'evidence '()))
+  (for ([ev (in-list declared-evidence)])
+    (clear-evidence! (build-path (current-directory) ev)))
   (define exe (resolve-exe (car cmd)))
   (printf "[acceptance] ~a: ~a\n" sid (string-join cmd " "))
   (define log-out (open-output-file log-path #:exists 'truncate/replace))
@@ -67,14 +73,10 @@
   (close-output-port log-out)
   (define exit-code (subprocess-status pid))
   (define ok? (eq? exit-code 0))
-  (define missing-evidence
-    (if ok?
-        (for/list ([ev (in-list (hash-ref suite 'evidence '()))]
-                   #:unless (file-exists? (build-path (current-directory) ev)))
-          ev)
-        '()))
-  (when (and ok? (pair? missing-evidence))
-    (printf "[acceptance] ~a: missing evidence ~a\n" sid missing-evidence))
+  (define missing
+    (if ok? (missing-evidence (current-directory) declared-evidence) '()))
+  (when (and ok? (pair? missing))
+    (printf "[acceptance] ~a: missing or empty evidence ~a\n" sid missing))
   (unless ok?
     (define lines (file->lines log-path))
     (for ([line (in-list (if (> (length lines) 120)
@@ -83,9 +85,9 @@
       (printf "[acceptance:~a] ~a\n" sid line)))
   (hash 'id (symbol->string sid)
         'kind (symbol->string (hash-ref suite 'kind))
-        'ok (and ok? (null? missing-evidence))
+        'ok (and ok? (null? missing))
         'exit-code exit-code
-        'missing-evidence missing-evidence
+        'missing-evidence missing
         'log (path->string log-path)))
 
 (define results
@@ -93,7 +95,7 @@
              #:when (memq platform (hash-ref suite 'platforms)))
     (run-suite suite)))
 
-(call-with-output-file (build-path evidence-root "summary.json")
+(call-with-output-file summary-path
   #:exists 'truncate/replace
   (lambda (out)
     (write-json (hash 'platform (symbol->string platform)
