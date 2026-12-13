@@ -2,7 +2,8 @@
 ;; Ordinary product startup over the production native carrier, in its own
 ;; disposable process/profile. Never call startup-activate from the verifier:
 ;; only the real frontend may activate the selected database.
-(require glaze/app glaze/window racket/file racket/runtime-path racket/string
+(require glaze/app glaze/window racket/file racket/runtime-path
+         (only-in glaze/native-transport native-app-origin)
          "backend/main.rkt" "backend/business-api.rkt"
          "racket/taskly/paths.rkt"
          "racket/taskly/planning-snapshot-file.rkt"
@@ -71,14 +72,22 @@
              "ordinary page activates canonical V6 selection")
             (wait-for (lambda () (equal? (webview-title wv) "Taskly"))
                       "ordinary main page title")
-            (ensure (equal? (webview-url wv) url) "Unexpected main page navigation")
+            ;; WebView2 exposes Glaze's intercepted localhost origin,
+            ;; while WebKit exposes the custom scheme. Neither is an HTTP
+            ;; listener in native mode. Check the pinned framework's
+            ;; platform origin exactly, including absence of a query/hash.
+            (define expected-origin (native-app-origin))
+            (ensure (equal? (webview-url wv) expected-origin)
+                    (format "Unexpected main page navigation: ~s (expected ~s)"
+                            (webview-url wv) expected-origin))
             (capture-evidence wv "taskly-product-native-workspace.png")
             (host-open-capture!)
             (define popup (wait-for host-capture-window "native capture window"))
             (wait-for (lambda () (equal? (webview-title popup) "Taskly Capture Ready"))
                       "ordinary capture page ready")
-            (ensure (equal? (webview-url popup) (string-append url "#capture"))
-                    "Unexpected capture page navigation")
+            (ensure (equal? (webview-url popup) (string-append expected-origin "#capture"))
+                    (format "Unexpected capture page navigation: ~s (expected ~s#capture)"
+                            (webview-url popup) expected-origin))
             (capture-evidence popup "taskly-product-native-capture.png")
             (ensure (equal? metadata-before (file->bytes metadata))
                     "Ordinary startup changed persisted selection")
