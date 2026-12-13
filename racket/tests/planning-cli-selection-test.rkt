@@ -132,13 +132,18 @@
      (write-planning-selection! product-metadata legacy)
      (reject-list-json 4 '("list" "--json"))
      (check-equal? (file->bytes legacy) legacy-before)
-     ;; An explicit V5 path remains an intentional override.
+     ;; An explicit V5 path remains an intentional override. The V5 open
+     ;; runs the existing migration/journal initialization, which may
+     ;; change SQLite header bytes even when the command is a read.
      (check-equal? (ok (list "list" "--json" "--db" (path->string legacy))) '())
+     (define legacy-after-explicit-read (file->bytes legacy))
      (call-with-output-file product-metadata #:exists 'truncate/replace
        (lambda (out) (display "not JSON" out)))
      (reject-list-json 4 '("list" "--json"))
+     (check-equal? (file->bytes legacy) legacy-after-explicit-read)
      (reject 4 '("add" "Must not fall back" "--json"))
-     (check-equal? (file->bytes legacy) legacy-before)
+     (check-equal? (file->bytes legacy) legacy-after-explicit-read)
+     (check-equal? (file->string product-metadata) "not JSON")
      ;; Explicit --db remains an intentional override even with damaged
      ;; canonical metadata.
      (check-equal? (ok (list "list" "--json" "--db" (path->string legacy))) '())
