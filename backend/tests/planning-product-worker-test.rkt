@@ -73,8 +73,8 @@
      (check-equal? (hash-ref task 'title) "Product task")
      (check-false (file-exists? injected))
      (check-false (file-exists? (default-database-path)))
-     ;; The old remembered file remains accessible only by an explicit
-     ;; path; default commands must not silently edit it after selection.
+     ;; The old remembered file remains explicitly accessible, but legacy
+     ;; defaults must follow the selected V6 database rather than edit V5.
      (define old (build-path root "old.sqlite"))
      (close-taskly-db (create-taskly-db old))
      (write-config! (hash "last-db-path" (path->string old)))
@@ -109,7 +109,16 @@
      (check-equal? (run-child selected) 0)
      (check-equal? (run-child export) 0)
      (check-true (file-exists? exported))
-     (check-equal? (car (run-local implicit)) 4)
+     ;; After the GUI worker releases its lease, the same legacy command
+     ;; follows the selected V6 database instead of the remembered V5 file.
+     (check-equal? (run-child implicit) 0)
+     (define routed-list (run-local (list "list" "--json")))
+     (check-equal? (car routed-list) 0 (caddr routed-list))
+     (check-not-false
+      (member "Must not write old"
+              (map (lambda (task) (hash-ref task 'text))
+                   (string->jsexpr (cadr routed-list)))))
+     (check-equal? (file->bytes old) old-before)
      ;; Damaged metadata also prevents legacy implicit access.
      (call-with-output-file metadata #:exists 'truncate/replace
        (lambda (out) (display "invalid" out)))

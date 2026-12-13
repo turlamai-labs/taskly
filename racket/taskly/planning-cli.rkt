@@ -6,8 +6,9 @@
          "errors.rkt" "planning-session.rkt" "planning-wire.rkt"
          "planning-snapshot-file.rkt" "planning-backup.rkt"
          "planning-selection-file.rkt" "planning-lease.rkt" "paths.rkt")
-(provide run-planning-cli explicit-v6-file? with-offline-v6-projection
-         offline-v6-transition! offline-v6-edit! offline-v6-project!)
+(provide run-planning-cli explicit-v6-file? product-selected-v6-path
+         with-offline-v6-projection offline-v6-transition! offline-v6-edit!
+         offline-v6-project!)
 
 (define methods
   '("snapshot" "search" "detail" "create" "save" "complete" "reopen"
@@ -41,6 +42,18 @@
                   (and (bytes? header) (= 64 (bytes-length header))
                        (bytes=? (subbytes header 0 16) #"SQLite format 3\0")
                        (= 6 (integer-bytes->integer header #f #t 60 64)))))))))
+
+;; Resolve the canonical product selection for legacy database commands.
+;; A present but malformed, missing-target or non-V6 selection is an error;
+;; never silently fall back to the remembered V5 database.
+(define (product-selected-v6-path)
+  (and (product-planning-selection-present?)
+       (with-handlers ([exn:fail?
+                        (lambda (_) (db-fail "Planning selection is missing, invalid or not V6."))])
+         (define target (read-planning-selection (product-planning-selection-file)))
+         (unless (and target (explicit-v6-file? (path->string target)))
+           (db-fail "Planning selection is missing, invalid or not V6."))
+         (path->string target))))
 
 ;; A product CLI always participates in the same local lease as the GUI.
 ;; Historical custom roots are retained only for isolated E2E fixtures;
