@@ -31,3 +31,25 @@ log: transactional outbox, history compaction, identity migration, domain
 validation, authentication/encryption, directory publication, transport and
 actual V6 application remain separate implementation work. Do not enable
 sync or claim provider support based on this test alone.
+
+## Private durable journal
+
+A separate, explicitly created local SQLite journal (application ID
+1414744650, schema version 1) stores a fixed workspace/device identity,
+immutable revisions keyed by operation ID, and a retryable outbox. It is
+not the V6 task database and is never a cloud-synchronized file. Creation
+publishes a new file without replacement; opening requires the expected
+workspace/device and format. The host must allocate a private local path
+and own its lifetime. Each journal operation serializes on its handle and
+uses a SQLite transaction; complete input batches are reconciled before
+publication. Local append atomically records a ready local revision and
+its outbox entry. Imported revisions may be pending; foreign imports are
+not queued again. Unknown revisions claiming the local device are refused;
+exact echoes remain idempotent. Acknowledgement removes only known local
+outbox entries, never revision history; retries do not recreate acknowledged
+entries. Reopen validates integrity, identity and history. Outbox reads do
+not acknowledge: the future transport must do so only after its durable
+publication contract succeeds. No compaction, restore/rejoin, actual V6
+mutation transaction, transport, encryption or cross-process coordination
+is supplied by this slice. The whole-set reconciliation is intentionally
+a correctness baseline, not a performance claim.
