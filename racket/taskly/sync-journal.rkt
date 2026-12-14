@@ -6,9 +6,10 @@
          "errors.rkt" "sync-task-revisions.rkt")
 (provide create-sync-journal! open-sync-journal close-sync-journal!
          sync-journal-state sync-journal-append! sync-journal-import!
-         sync-journal-outbox sync-journal-ack!)
+         sync-journal-outbox sync-journal-ack! sync-journal-workspace)
 
 (struct journal (conn workspace device lock [closed? #:mutable]))
+(define (sync-journal-workspace j) (journal-workspace j))
 (define application-id 1414744650)
 (define (bad message) (raise-taskly 'validation 2 message))
 (define (fail message) (raise-taskly 'database 4 message))

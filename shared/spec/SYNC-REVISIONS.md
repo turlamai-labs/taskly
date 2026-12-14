@@ -53,3 +53,35 @@ publication contract succeeds. No compaction, restore/rejoin, actual V6
 mutation transaction, transport, encryption or cross-process coordination
 is supplied by this slice. The whole-set reconciliation is intentionally
 a correctness baseline, not a performance claim.
+
+## Directory transport (local filesystem baseline)
+
+Under an explicitly selected existing trusted directory, prepare a new
+non-replacing taskly-sync-v1-<workspace ID> directory. Existing replicas
+bind the same workspace directory; a missing or invalid directory is
+an error, not an implicit new workspace. No provider API is used. One
+immutable <operation ID>.json file contains the existing revision object;
+canonical lowercase names bind the operation identity. The journal and
+its SQLite sidecars remain outside this exchange. Publication stages a
+file inside an owned temporary subdirectory, closes and verifies it,
+then renames without replacement and reads back the canonical file.
+An existing exact revision is an idempotent publication; mismatching or
+invalid content is never overwritten. Acknowledge each operation only
+after verified local publication. A later failure leaves the failed
+operation and unprocessed outbox entries available for retry. This is
+not cloud delivery acknowledgement or power-loss/fsync qualification.
+
+Receive scans recognized canonical files, reads at most 1 MiB per
+revision (plus one byte to detect overflow), rejects trailing data,
+malformed objects, wrong workspace/name and invalid paths, then imports
+one transaction. A child arriving before a parent remains pending.
+Ignore unrelated names and staging entries. Provider conflict copies
+with noncanonical names, placeholder/download availability, history
+compaction and missing published files require explicit future recovery
+and provider qualification; no claim that arbitrary concurrent
+filesystem mutations are a security boundary. The host must select a
+trusted directory, enforce platform permissions and own its lifetime.
+No encryption, authenticated authorship, hostile filesystem protection,
+background refresh, actual V6 mutation integration or remote receipt
+status is implemented. This is a real filesystem exchange baseline,
+not yet user-facing synchronization.
