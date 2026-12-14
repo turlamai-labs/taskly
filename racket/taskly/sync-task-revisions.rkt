@@ -4,7 +4,7 @@
 ;; revisions. No filesystem, networking, SQLite, wall-clock or device-order
 ;; dependency. This is not yet a persistent log or a V6 mutation adapter.
 (require json racket/list "errors.rkt")
-(provide reconcile-task-revisions)
+(provide reconcile-task-revisions sync-id?)
 
 (define (bad message) (raise-taskly 'validation 2 message))
 (define (sync-id? x)
