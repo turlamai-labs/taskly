@@ -118,12 +118,18 @@
 ;; batch. Unrelated files and private staging entries are ignored.
 ;; Canonical invalid files are errors, not silently skipped. Out-of-order
 ;; ancestors remain pending in the journal until they arrive.
-(define (sync-directory-receive! j root)
-  (define workspace (sync-journal-workspace j))
+(define (read-directory-revisions root workspace)
   (define dir (bound-directory root workspace))
   (define names
     (sort (filter candidate-name? (map path->string (directory-list dir))) string<?))
   (define revisions
     (for/list ([name (in-list names)])
       (read-revision (build-path dir name) workspace (substring name 0 32))))
-  (sync-journal-import! j revisions))
+  revisions)
+(define (sync-directory-receive! j root)
+  (sync-journal-import! j (read-directory-revisions root (sync-journal-workspace j))))
+;; Trusted transport primitives reused by the integrated business store.
+(module+ planning-transport
+  (provide read-directory-revisions publish-directory-revision!)
+  (define (publish-directory-revision! root workspace op)
+    (publish-one! (bound-directory root workspace) workspace op)))

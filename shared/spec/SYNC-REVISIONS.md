@@ -110,3 +110,35 @@ no exposed user migration. Tests use real domain commands and an injected
 SQLite outbox failure to check transaction rollback across reopen.
 Further work must implement actual remote application, complete domain
 coverage and migration before any product enablement.
+
+## Experimental business Directory round trip
+
+The experimental private planning store now imports revision batches
+and materializes causally complete single heads in the same transaction
+as journal insertion. Validate every incoming task payload against the
+currently supported exact unassigned/nonrecurring detail subset (default
+notes/priority/tags/subtasks/URL/reminder time). Reject unsupported fields,
+invalid completion day, creation timestamp or plan; failed application
+rolls back the whole batch. Use existing create/save/complete/reopen/delete
+domain functions, preserve originating creation timestamp and completion
+day, and compare the final projection to the revision. Never transmit
+local integer IDs or allocate a row for an unseen tombstone.
+
+A conflict preserves the last materialized local projection (or no row
+if none existed) and rejects ordinary local edits; the logical state
+exposes all heads. Explicit selection of a head, including deletion,
+requires the exact currently observed sorted conflict head IDs; it
+creates a new revision referencing all those heads and materializes it
+atomically. Imported operations never enter the local outbox. A later
+concurrent head remains a conflict. No automatic field merge or conflict
+UI. Local task IDs may differ across devices and a restored deleted
+task may receive a new local ID. Check existing projection before
+application to refuse out-of-band edits.
+
+The same Directory publisher/reader is reused by the business store.
+Verified local file publication precedes acknowledgement; receipt is an
+atomic import plus materialization. The two-device disk fixture covers
+different local IDs, create, concurrent edits, resolution, complete,
+reopen, delete, replay and rollback. This is experimental local
+filesystem functionality, not provider/phone hardware qualification,
+security, migration, or production enablement.

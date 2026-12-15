@@ -3,14 +3,17 @@
 ;; Isolated, fresh experimental format: ordinary V5/V6 clients refuse it.
 ;; Actual domain mutations and revision/outbox writes use ONE transaction
 ;; and ONE connection, not two commits across independent databases.
-(require db json racket/file racket/path racket/random racket/match
-         "errors.rkt" "planning.rkt" "planning-store.rkt" "planning-session.rkt"
+(require db json racket/file racket/path racket/random racket/match racket/list
+         "validation.rkt" "errors.rkt" "planning.rkt" "planning-store.rkt" "planning-session.rkt"
          "planning-wire.rkt" "planning-snapshot-file.rkt" "sync-task-revisions.rkt"
          (submod "planning-store.rkt" sync-capture)
          (submod "planning-session.rkt" sync-capture)
-         (submod "sync-journal.rkt" sync-capture))
+         (submod "sync-journal.rkt" sync-capture)
+         (submod "sync-directory.rkt" planning-transport))
 (provide create-sync-planning! sync-planning-command! sync-planning-outbox
-         sync-planning-state)
+         sync-planning-state sync-planning-import!
+         sync-planning-directory-publish! sync-planning-directory-receive!
+         sync-planning-resolve! sync-planning-local-tasks)
 
 (define (bad message) (raise-taskly 'validation 2 message))
 (define (fail message) (raise-taskly 'database 4 message))
@@ -102,11 +105,19 @@
 (define (append-revision! conn workspace device op)
   (commit-batch-on-connection! conn workspace device (list op) #t)
   (hash-ref op 'operation))
-(define (existing-revision conn id)
+(define (task-state-for conn workspace task)
+  (for/first ([t (in-list (hash-ref (reconcile-task-revisions workspace (read-revisions conn)) 'tasks))]
+              #:when (equal? (hash-ref t 'task) task))
+    t))
+(define (existing-revision conn workspace id)
   (unless (and (exact-positive-integer? id) (<= id 9007199254740991))
     (bad "Invalid local task ID."))
   (define row (query-maybe-row conn "SELECT m.task,m.head,r.payload FROM sync_task_identity m JOIN sync_revisions r ON r.operation=m.head WHERE m.local_id=?" id))
   (unless row (bad "Task has no synchronization identity."))
+  (define current (task-state-for conn workspace (vector-ref row 0)))
+  (unless (and current (equal? (hash-ref current 'status) "active")
+               (equal? (hash-ref (car (hash-ref current 'heads)) 'operation) (vector-ref row 1)))
+    (bad "Task has unresolved synchronization changes."))
   (define previous (string->jsexpr (vector-ref row 2)))
   (unless (equal? (hash-ref previous 'value) (project-free-value conn id))
     (fail "Task changed outside synchronization capture."))
@@ -128,7 +139,7 @@
         (query-exec conn "INSERT INTO sync_task_identity VALUES (?,?,?)" id task head)
         id]
        [(or (list 'edit id _ _) (list 'complete id _) (list 'reopen id) (list 'delete id))
-        (define-values (task parent before) (existing-revision conn id))
+        (define-values (task parent before) (existing-revision conn workspace id))
         (define result
           (match (cons command args)
             [(list 'edit _ title plan)
@@ -157,3 +168,139 @@
 (define (sync-planning-state path workspace device)
   (with-store path workspace device
     (lambda (conn) (reconcile-task-revisions workspace (read-revisions conn)))))
+
+
+;; This slice deliberately accepts only the exact projection emitted by
+;; the currently supported local create/edit/complete commands. Broader
+;; task fields must gain domain support before accepting them remotely.
+(define (validate-value! v)
+  (unless (eq? v 'null)
+    (unless (and (hash? v) (= (hash-count v) 12)
+                 (andmap (lambda (k) (hash-has-key? v k))
+                         '(project title notes priority tags subtasks url dueTime createdAt completed plan completedOn))
+                 (eq? (hash-ref v 'project) 'null)
+                 (eq? (hash-ref v 'notes) 'null)
+                 (equal? (hash-ref v 'priority) 0)
+                 (null? (hash-ref v 'tags)) (null? (hash-ref v 'subtasks))
+                 (eq? (hash-ref v 'url) 'null) (eq? (hash-ref v 'dueTime) 'null)
+                 (string? (hash-ref v 'title))
+                 (equal? (validate-task-text! (hash-ref v 'title)) (hash-ref v 'title))
+                 (string? (hash-ref v 'createdAt))
+                 (regexp-match? #px"^[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9][+-](?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+                                (hash-ref v 'createdAt))
+                 (civil-day? (substring (hash-ref v 'createdAt) 0 10))
+                 (boolean? (hash-ref v 'completed))
+                 (if (hash-ref v 'completed)
+                     (civil-day? (hash-ref v 'completedOn))
+                     (eq? (hash-ref v 'completedOn) 'null)))
+      (bad "Unsupported or invalid synchronized task detail."))
+    (define plan (json->plan (hash-ref v 'plan)))
+    (limited-plan! plan)
+    (unless (equal? (plan->json plan) (hash-ref v 'plan))
+      (bad "Noncanonical synchronized task plan."))))
+
+(define (mapping conn task)
+  (query-maybe-row conn "SELECT m.local_id,m.head,r.payload FROM sync_task_identity m JOIN sync_revisions r ON r.operation=m.head WHERE m.task=?" task))
+(define (assert-projection! conn row)
+  (when row
+    (define id (vector-ref row 0))
+    (define before (hash-ref (string->jsexpr (vector-ref row 2)) 'value))
+    (unless (if (eq? before 'null)
+                (not (query-maybe-value conn "SELECT id FROM tasks WHERE id=?" id))
+                (equal? (project-free-value conn id) before))
+      (fail "Local task projection changed outside synchronization."))))
+
+;; Materialize a causally complete single head using existing task domain
+;; functions. Remote timestamps are preserved, never regenerated. A
+;; tombstone for an unseen task needs no local integer allocation.
+(define (materialize! conn t)
+  (define task (hash-ref t 'task))
+  (define row (mapping conn task))
+  (assert-projection! conn row)
+  (unless (equal? (hash-ref t 'status) "conflict")
+    (define op (car (hash-ref t 'heads)))
+    (define head (hash-ref op 'operation))
+    (define v (hash-ref op 'value))
+    (unless (and row (equal? head (vector-ref row 1)))
+      (define old-id (and row (vector-ref row 0)))
+      (define live? (and old-id (query-maybe-value conn "SELECT id FROM tasks WHERE id=?" old-id)))
+      (cond
+        [(eq? v 'null)
+         (when live? (candidate-delete-task! conn old-id))
+         (when row
+           (query-exec conn "UPDATE sync_task_identity SET head=? WHERE task=?" head task))]
+        [else
+         (define plan (json->plan (hash-ref v 'plan)))
+         (define title (hash-ref v 'title))
+         (define id (if live? old-id (candidate-create-task! conn title plan)))
+         (define old (detail conn id))
+         (save-detail! conn id title #f plan #f 0 '() '() #f #f)
+         (when (and (planning-detail-completed old)
+                    (or (not (hash-ref v 'completed))
+                        (not (equal? (planning-detail-completed-on old) (hash-ref v 'completedOn)))))
+           (candidate-reopen! conn id))
+         (when (hash-ref v 'completed)
+           (candidate-complete! conn id (hash-ref v 'completedOn)))
+         ;; Creation is immutable metadata from the originating revision,
+         ;; not a user-editable field or the receiving device's time.
+         (query-exec conn "UPDATE tasks SET created_at=? WHERE id=?" (hash-ref v 'createdAt) id)
+         (unless (equal? (project-free-value conn id) v)
+           (fail "Synchronized task projection mismatch."))
+         (if row
+             (query-exec conn "UPDATE sync_task_identity SET local_id=?,head=? WHERE task=?" id head task)
+             (query-exec conn "INSERT INTO sync_task_identity VALUES (?,?,?)" id task head))]))))
+
+(define (sync-planning-import! path workspace device ops)
+  (with-store
+   path workspace device
+   (lambda (conn)
+     ;; The common journal validates identities/graph and atomically
+     ;; stages the batch; invalid detail or failed application rolls back
+     ;; every new revision as well as all domain mutations.
+     (define result (commit-batch-on-connection! conn workspace device ops #f))
+     (for ([op (in-list ops)]) (validate-value! (hash-ref op 'value)))
+     (for ([t (in-list (hash-ref result 'tasks))]) (materialize! conn t))
+     result)))
+
+;; Choose an explicitly observed head, including a deletion. Require the
+;; exact current conflict set so a stale decision never erases a new edit.
+(define (sync-planning-resolve! path workspace device task expected chosen)
+  (with-store
+   path workspace device
+   (lambda (conn)
+     (define t (task-state-for conn workspace task))
+     (unless (and t (equal? (hash-ref t 'status) "conflict"))
+       (bad "Expected a current task conflict."))
+     (define heads (hash-ref t 'heads))
+     (define ids (map (lambda (op) (hash-ref op 'operation)) heads))
+     (unless (equal? expected ids) (bad "Synchronization conflict changed."))
+     (define selected (findf (lambda (op) (equal? chosen (hash-ref op 'operation))) heads))
+     (unless selected (bad "Unknown conflict head."))
+     (define v (hash-ref selected 'value))
+     (validate-value! v)
+     (define result
+       (commit-batch-on-connection! conn workspace device
+                                    (list (make-revision workspace device task ids v)) #t))
+     (for ([item (in-list (hash-ref result 'tasks))]) (materialize! conn item))
+     result)))
+
+(define (sync-planning-local-tasks path workspace device)
+  (with-store
+   path workspace device
+   (lambda (conn)
+     (for/list ([row (in-list (query-rows conn "SELECT m.local_id,m.task FROM sync_task_identity m JOIN tasks t ON t.id=m.local_id ORDER BY m.task"))])
+       (hasheq 'localId (vector-ref row 0) 'task (vector-ref row 1)
+               'value (project-free-value conn (vector-ref row 0)))))))
+
+(define (sync-planning-directory-publish! path workspace device root)
+  (for/sum ([op (in-list (sync-planning-outbox path workspace device))])
+    (publish-directory-revision! root workspace op)
+    ;; Verified local publication precedes acknowledgement, as for the
+    ;; standalone journal. A failed acknowledgement leaves a safe retry.
+    (with-store
+     path workspace device
+     (lambda (conn)
+       (query-exec conn "DELETE FROM sync_outbox WHERE operation=?" (hash-ref op 'operation))))
+    1))
+(define (sync-planning-directory-receive! path workspace device root)
+  (sync-planning-import! path workspace device (read-directory-revisions root workspace)))
