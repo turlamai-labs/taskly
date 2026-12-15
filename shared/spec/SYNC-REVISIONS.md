@@ -85,3 +85,28 @@ No encryption, authenticated authorship, hostile filesystem protection,
 background refresh, actual V6 mutation integration or remote receipt
 status is implemented. This is a real filesystem exchange baseline,
 not yet user-facing synchronization.
+
+## Experimental task mutation capture
+
+The first business integration uses a fresh, private experimental SQLite
+file with application ID 1414744651 and version 7. Ordinary V5/V6 open
+paths reject it; this is not a supported V7 release or migration. A
+trusted scoped adapter reuses the actual V6 domain functions on this
+connection only. The task tables, stable random 128-bit task/operation
+IDs, local-to-global mapping and common revision/outbox tables live in
+the same file and commit in the same transaction. A failed outbox
+insert rolls back the business write, revision and identity changes.
+Do not perform a second independent journal commit after a task write.
+
+Capture covers fresh unassigned nonrecurring tasks: create, title/plan
+edit, complete, reopen and delete. Full logical detail omits the local
+integer ID; the local mapping survives deletion. Each change references
+the prior head; exact no-op edits/completion do not emit another revision.
+Refuse stale/out-of-band local edits. This intentionally excludes
+project identities, recurrence/successor generation, restore, undo,
+ordering/focus, remote application and directory publication from this
+store. It has no registered host/API, no current V6 schema changes and
+no exposed user migration. Tests use real domain commands and an injected
+SQLite outbox failure to check transaction rollback across reopen.
+Further work must implement actual remote application, complete domain
+coverage and migration before any product enablement.

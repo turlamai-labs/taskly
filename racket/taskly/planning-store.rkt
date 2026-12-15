@@ -13,9 +13,22 @@
 (define (fail message) (raise-taskly 'database 4 message))
 (define (nullable value) (if value value sql-null))
 (define (value-or-false v) (if (sql-null? v) #f v))
+;; The experimental sync store has a distinct on-disk version. Only
+;; the trusted capture adapter may reuse V6 business functions on its
+;; explicitly checked connection; ordinary V6 sessions still reject it.
+(define experimental-sync-connection (make-parameter #f))
 (define (require-v6 conn)
-  (unless (= (query-value conn "PRAGMA user_version") 6)
+  (define version (query-value conn "PRAGMA user_version"))
+  (unless (or (= version 6)
+              (and (= version 7) (eq? conn (experimental-sync-connection))))
     (fail "Expected a staged v6 database.")))
+(module+ sync-capture
+  (provide call-with-experimental-sync-store)
+  (define (call-with-experimental-sync-store conn proc)
+    (unless (and (= (query-value conn "PRAGMA user_version") 7)
+                 (= (query-value conn "PRAGMA application_id") 1414744651))
+      (fail "Expected an experimental synchronization store."))
+    (parameterize ([experimental-sync-connection conn]) (proc))))
 
 (define (migrate-planning-candidate! conn)
   (call-with-transaction

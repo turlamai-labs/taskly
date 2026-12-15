@@ -427,3 +427,7 @@
   (with-session s
     (lambda (_)
       (reminder-session-acknowledge! (session-reminders s) token phase))))
+
+;; Trusted experimental capture adapter, not a product session or RPC.
+(module+ sync-capture
+  (provide detail save-detail!))

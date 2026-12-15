@@ -24,6 +24,14 @@
               (occupied? (string-append (path->string path) suffix))))
     (fail "Synchronization journal destination is occupied.")))
 
+(define (initialize-sync-tables! conn workspace device)
+  (check-identity workspace device)
+  (unless (in-transaction? conn) (fail "Synchronization tables require a transaction."))
+  (query-exec conn "CREATE TABLE sync_identity (singleton INTEGER PRIMARY KEY CHECK(singleton=1), workspace TEXT NOT NULL, device TEXT NOT NULL)")
+  (query-exec conn "INSERT INTO sync_identity VALUES (1,?,?)" workspace device)
+  (query-exec conn "CREATE TABLE sync_revisions (operation TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL)")
+  (query-exec conn "CREATE TABLE sync_outbox (operation TEXT PRIMARY KEY NOT NULL REFERENCES sync_revisions(operation))"))
+
 (define (create-sync-journal! path workspace device)
   (check-identity workspace device)
   (define target (path->complete-path path))
@@ -44,10 +52,7 @@
         (call-with-transaction
          conn
          (lambda ()
-           (query-exec conn "CREATE TABLE sync_identity (singleton INTEGER PRIMARY KEY CHECK(singleton=1), workspace TEXT NOT NULL, device TEXT NOT NULL)")
-           (query-exec conn "INSERT INTO sync_identity VALUES (1,?,?)" workspace device)
-           (query-exec conn "CREATE TABLE sync_revisions (operation TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL)")
-           (query-exec conn "CREATE TABLE sync_outbox (operation TEXT PRIMARY KEY NOT NULL REFERENCES sync_revisions(operation))")
+           (initialize-sync-tables! conn workspace device)
            (query-exec conn "PRAGMA application_id = 1414744650")
            (query-exec conn "PRAGMA user_version = 1"))))
       (lambda () (disconnect conn)))
@@ -115,15 +120,11 @@
   (with-handlers ([exn:fail? (lambda (_) (bad "Invalid synchronization JSON."))])
     (string->jsexpr (jsexpr->string op))))
 (define (operation-id op) (hash-ref op 'operation))
-(define (commit-batch! j ops local?)
+(define (commit-batch-on-connection! conn workspace device ops local?)
+  (unless (in-transaction? conn) (fail "Synchronization append requires a transaction."))
   (unless (list? ops) (bad "Expected synchronization revision list."))
   (define incoming (map normalize ops))
-  (with-journal
-   j
-   (lambda (conn)
      (define existing (read-revisions conn))
-     (define workspace (journal-workspace j))
-     (define device (journal-device j))
      (define result (reconcile-task-revisions workspace (append existing incoming)))
      (define known (make-hash))
      (for ([op (in-list existing)]) (hash-set! known (operation-id op) #t))
@@ -143,7 +144,12 @@
          (when local?
            (query-exec conn "INSERT INTO sync_outbox(operation) VALUES (?)" id))
          (hash-set! known id #t)))
-     result)))
+     result)
+(define (commit-batch! j ops local?)
+  (with-journal
+   j
+   (lambda (conn)
+     (commit-batch-on-connection! conn (journal-workspace j) (journal-device j) ops local?))))
 (define (sync-journal-append! j op) (commit-batch! j (list op) #t))
 (define (sync-journal-import! j ops) (commit-batch! j ops #f))
 (define (sync-journal-outbox j)
@@ -168,3 +174,8 @@
          (bad "Cannot acknowledge unknown or foreign synchronization revision."))
        (query-exec conn "DELETE FROM sync_outbox WHERE operation=?" id))
      (void))))
+
+;; Shared transaction primitives for the private sync-enabled planning
+;; store. Caller owns the same connection, transaction and identity.
+(module+ sync-capture
+  (provide initialize-sync-tables! commit-batch-on-connection! read-revisions))
