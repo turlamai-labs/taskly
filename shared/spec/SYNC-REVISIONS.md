@@ -142,3 +142,24 @@ different local IDs, create, concurrent edits, resolution, complete,
 reopen, delete, replay and rollback. This is experimental local
 filesystem functionality, not provider/phone hardware qualification,
 security, migration, or production enablement.
+
+## Full editable task detail (experimental nonrecurring, unassigned)
+
+The trusted experimental command 'save takes local ID and the existing
+editable detail shape (project, title, notes, priority, tags, subtasks,
+url, dueTime, plan); project must be null and recurrence none. Local
+save and remote projection use the same argument conversion and
+existing V6 domain save/validation functions. Canonical strings, ordered
+tags and ordered text/done subtask pairs, nullable notes/URL, priorities
+0–3, and a valid HH:mm reminder only with a deadline are supported.
+No extra fields, local IDs, completion/creation metadata in drafts,
+noncanonical remote values or unsupported project/recurrence accepted.
+Completion/reopen remain explicit commands. Whole-task revision conflict
+semantics are unchanged; no field-level automatic merge. Full revision
+size is bounded by the Directory transport's 1 MiB limit before local
+commit or remote import, including ancestry/envelope. Invalid or
+oversized input leaves task, revision history and outbox unchanged.
+Test actual file exchange of all fields, clearing values, concurrent
+edits/resolution, no-op, invalid pending import and oversized rollback.
+Still experimental; no new public runtime, reminder delivery, project
+identity, recurrence, migration, security or provider qualification.

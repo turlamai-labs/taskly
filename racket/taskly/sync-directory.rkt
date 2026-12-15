@@ -130,6 +130,6 @@
   (sync-journal-import! j (read-directory-revisions root (sync-journal-workspace j))))
 ;; Trusted transport primitives reused by the integrated business store.
 (module+ planning-transport
-  (provide read-directory-revisions publish-directory-revision!)
+  (provide read-directory-revisions publish-directory-revision! max-revision-bytes)
   (define (publish-directory-revision! root workspace op)
     (publish-one! (bound-directory root workspace) workspace op)))

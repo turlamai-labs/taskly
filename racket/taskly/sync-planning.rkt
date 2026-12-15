@@ -4,7 +4,7 @@
 ;; Actual domain mutations and revision/outbox writes use ONE transaction
 ;; and ONE connection, not two commits across independent databases.
 (require db json racket/file racket/path racket/random racket/match racket/list
-         "validation.rkt" "errors.rkt" "planning.rkt" "planning-store.rkt" "planning-session.rkt"
+         "validation.rkt" "model.rkt" "errors.rkt" "planning.rkt" "planning-store.rkt" "planning-session.rkt"
          "planning-wire.rkt" "planning-snapshot-file.rkt" "sync-task-revisions.rkt"
          (submod "planning-store.rkt" sync-capture)
          (submod "planning-session.rkt" sync-capture)
@@ -99,9 +99,17 @@
   (limited-plan! (planning-detail-plan d))
   ;; Full logical task detail, but never the device-local integer ID.
   (hash-remove (detail->json d) 'id))
+(define (check-revision-size! op)
+  (when (> (bytes-length (jsexpr->bytes op)) max-revision-bytes)
+    (bad "Synchronization revision exceeds the size limit.")))
 (define (make-revision workspace device task parents value)
-  (hasheq 'version 1 'workspace workspace 'device device 'task task
-          'operation (new-id) 'parents parents 'value value))
+  (validate-value! value)
+  (define op
+    (hasheq 'version 1 'workspace workspace 'device device 'task task
+            'operation (new-id) 'parents parents 'value value))
+  ;; Reject before committing a task that could never be published.
+  (check-revision-size! op)
+  op)
 (define (append-revision! conn workspace device op)
   (commit-batch-on-connection! conn workspace device (list op) #t)
   (hash-ref op 'operation))
@@ -138,7 +146,7 @@
         (define head (append-revision! conn workspace device op))
         (query-exec conn "INSERT INTO sync_task_identity VALUES (?,?,?)" id task head)
         id]
-       [(or (list 'edit id _ _) (list 'complete id _) (list 'reopen id) (list 'delete id))
+       [(or (list 'edit id _ _) (list 'save id _) (list 'complete id _) (list 'reopen id) (list 'delete id))
         (define-values (task parent before) (existing-revision conn workspace id))
         (define result
           (match (cons command args)
@@ -149,6 +157,9 @@
                            (planning-detail-priority old) (planning-detail-tags old)
                            (planning-detail-subtasks old) (planning-detail-url old)
                            (if (task-plan-deadline plan) (planning-detail-due-time old) #f))
+             id]
+            [(list 'save _ draft)
+             (apply save-detail! conn id (detail-arguments draft))
              id]
             [(list 'complete _ day) (candidate-complete! conn id day)]
             [(list 'reopen _) (candidate-reopen! conn id)]
@@ -170,21 +181,52 @@
     (lambda (conn) (reconcile-task-revisions workspace (read-revisions conn)))))
 
 
-;; This slice deliberately accepts only the exact projection emitted by
-;; the currently supported local create/edit/complete commands. Broader
-;; task fields must gain domain support before accepting them remotely.
+;; Same canonical editable shape for local full-detail saves and remote
+;; application. Existing V6 validators own text, tags, priority, subtasks,
+;; URL and plan semantics. The sync adapter rejects noncanonical values
+;; instead of silently changing a received immutable revision.
+(define editable-keys '(project title notes priority tags subtasks url dueTime plan))
+(define (shape? v keys)
+  (and (hash? v) (= (hash-count v) (length keys))
+       (andmap (lambda (key) (hash-has-key? v key)) keys)))
+(define (optional v) (if (eq? v 'null) #f v))
+(define (nullable-text? v) (or (eq? v 'null) (string? v)))
+(define (detail-arguments draft)
+  (unless (and (shape? draft editable-keys)
+               (eq? (hash-ref draft 'project) 'null)
+               (nullable-text? (hash-ref draft 'notes))
+               (nullable-text? (hash-ref draft 'url))
+               (nullable-text? (hash-ref draft 'dueTime))
+               (list? (hash-ref draft 'subtasks)))
+    (bad "Unsupported or invalid synchronized task draft."))
+  (define title (hash-ref draft 'title))
+  (define plan (json->plan (hash-ref draft 'plan)))
+  (limited-plan! plan)
+  (define priority (validate-task-priority! (hash-ref draft 'priority)))
+  (define tags (validate-task-tags! (hash-ref draft 'tags)))
+  (define subs
+    (for/list ([s (in-list (hash-ref draft 'subtasks))])
+      (unless (shape? s '(text done)) (bad "Invalid synchronized subtask."))
+      (subtask (hash-ref s 'text) (hash-ref s 'done))))
+  (define clean-subs (validate-task-subtasks! subs))
+  (define url (validate-task-url! (optional (hash-ref draft 'url))))
+  (define time (optional (hash-ref draft 'dueTime)))
+  (unless (and (equal? title (validate-task-text! title))
+               (equal? (hash-ref draft 'plan) (plan->json plan))
+               (equal? tags (hash-ref draft 'tags))
+               (equal? clean-subs subs)
+               (equal? (if url url 'null) (hash-ref draft 'url))
+               (or (not time)
+                   (and (task-plan-deadline plan)
+                        (regexp-match? #px"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$" time))))
+    (bad "Noncanonical synchronized task draft or invalid reminder time."))
+  (list title #f plan (optional (hash-ref draft 'notes)) priority tags clean-subs url time))
+(define (value->draft v)
+  (for/hasheq ([key (in-list editable-keys)])
+    (values key (hash-ref v key))))
 (define (validate-value! v)
   (unless (eq? v 'null)
-    (unless (and (hash? v) (= (hash-count v) 12)
-                 (andmap (lambda (k) (hash-has-key? v k))
-                         '(project title notes priority tags subtasks url dueTime createdAt completed plan completedOn))
-                 (eq? (hash-ref v 'project) 'null)
-                 (eq? (hash-ref v 'notes) 'null)
-                 (equal? (hash-ref v 'priority) 0)
-                 (null? (hash-ref v 'tags)) (null? (hash-ref v 'subtasks))
-                 (eq? (hash-ref v 'url) 'null) (eq? (hash-ref v 'dueTime) 'null)
-                 (string? (hash-ref v 'title))
-                 (equal? (validate-task-text! (hash-ref v 'title)) (hash-ref v 'title))
+    (unless (and (shape? v (append editable-keys '(createdAt completed completedOn)))
                  (string? (hash-ref v 'createdAt))
                  (regexp-match? #px"^[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9][+-](?:[01][0-9]|2[0-3]):[0-5][0-9]$"
                                 (hash-ref v 'createdAt))
@@ -194,10 +236,8 @@
                      (civil-day? (hash-ref v 'completedOn))
                      (eq? (hash-ref v 'completedOn) 'null)))
       (bad "Unsupported or invalid synchronized task detail."))
-    (define plan (json->plan (hash-ref v 'plan)))
-    (limited-plan! plan)
-    (unless (equal? (plan->json plan) (hash-ref v 'plan))
-      (bad "Noncanonical synchronized task plan."))))
+    (detail-arguments (value->draft v))
+    (void)))
 
 (define (mapping conn task)
   (query-maybe-row conn "SELECT m.local_id,m.head,r.payload FROM sync_task_identity m JOIN sync_revisions r ON r.operation=m.head WHERE m.task=?" task))
@@ -234,7 +274,7 @@
          (define title (hash-ref v 'title))
          (define id (if live? old-id (candidate-create-task! conn title plan)))
          (define old (detail conn id))
-         (save-detail! conn id title #f plan #f 0 '() '() #f #f)
+         (apply save-detail! conn id (detail-arguments (value->draft v)))
          (when (and (planning-detail-completed old)
                     (or (not (hash-ref v 'completed))
                         (not (equal? (planning-detail-completed-on old) (hash-ref v 'completedOn)))))
@@ -258,7 +298,9 @@
      ;; stages the batch; invalid detail or failed application rolls back
      ;; every new revision as well as all domain mutations.
      (define result (commit-batch-on-connection! conn workspace device ops #f))
-     (for ([op (in-list ops)]) (validate-value! (hash-ref op 'value)))
+     (for ([op (in-list ops)])
+       (check-revision-size! op)
+       (validate-value! (hash-ref op 'value)))
      (for ([t (in-list (hash-ref result 'tasks))]) (materialize! conn t))
      result)))
 
