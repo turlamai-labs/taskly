@@ -1,1 +1,1 @@
-#hasheq((name . "taskly") (display-name . "Taskly") (version . "0.1.1") (build . 2) (identifier . "app.taskly.Taskly"))
+#hasheq((name . "taskly") (display-name . "Taskly") (version . "0.3.0") (build . 3) (identifier . "app.taskly.Taskly"))
