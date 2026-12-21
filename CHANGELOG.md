@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-21
+
 ### Added
 - Desktop (#157): Settings → 关于 / About — app version and license,
   links to the website, manual, changelog and issue tracker, a manual
@@ -56,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   profile folder is not touched. Needs a build made after this change —
   the published 0.1.0 MSI does not do this.
 - Windows MSI: Glaze installer UX and app-icon fix (#143).
+- Linux packages: the AppImage staging tree is no longer included in the
+  release tarball (#147).
 
 ## [0.1.0] - 2026-11-20
 
