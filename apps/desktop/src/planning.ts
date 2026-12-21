@@ -110,7 +110,9 @@ export async function bootPlanning(startupOwner?:DatabaseOwner|'unavailable'):Pr
   });
   settingsOpen.id='planningSettingsOpen';
   const header=el('header',undefined,'workspace-head'),headerText=el('div'),headerActions=el('div',undefined,'header-actions');
-  headerText.append(heading,summary);headerActions.append(databaseOpen,settingsOpen);header.append(headerText,headerActions);
+  // Editing a project follows the prototype: one header action while a project view is open.
+  const editProject=button(tr('编辑项目','Edit project'),()=>{const p=state?.projects.find(x=>x.id===project);if(p&&!busy&&!database.element.open)showProject(p);});editProject.id='editProject';editProject.hidden=true;
+  headerText.append(heading,summary);headerActions.append(editProject,databaseOpen,settingsOpen);header.append(headerText,headerActions);
   workspace.append(header,searchForm,quick,daily,filters,tasks,error,status,undo);
   shell.append(nav,workspace,mobile);document.body.append(shell,detail,review,projectDialog,database.element,settings.element);
   let view:PlanningView='today',project:number|null=null,state:PlanningSnapshot|null=null,busy=false,query='';
@@ -146,9 +148,10 @@ export async function bootPlanning(startupOwner?:DatabaseOwner|'unavailable'):Pr
     projects.replaceChildren();
     const areas=new Map<string,typeof snap.projects>();
     for(const p of snap.projects){const a=p.area??tr('未分组','Ungrouped');areas.set(a,[...(areas.get(a)??[]),p]);}
-    for(const [a,ps] of areas){projects.append(el('div',a,'area-name'));for(const p of ps){const row=el('div');row.append(navButton('project',p.id,p.name),button(tr('编辑','Edit'),()=>showProject(p)));projects.append(row);}}
+    for(const [a,ps] of areas){projects.append(el('div',a,'area-name'));for(const p of ps){const b=navButton('project',p.id,p.name);b.classList.add('project-link');projects.append(b);}}
     mobile.replaceChildren(...(['inbox','today','upcoming','all'] as PlanningView[]).map(v=>navButton(v)));
     heading.textContent=query?tr('搜索结果','Search results'):view==='project'?snap.projects.find(p=>p.id===project)?.name??label(view):label(view);
+    editProject.hidden=!(view==='project'&&!query&&snap.projects.some(p=>p.id===project));
     summary.textContent=tr('任务 ','Tasks: ')+snap.tasks.length;
     daily.hidden=!!query||view!=='today';
     daily.replaceChildren(el('strong',snap.day),el('p',tr('今日完成 ','Completed today: ')+snap.review.completed.length+' · '+tr('重点 ','Focus: ')+snap.focus.length+'/3'),
