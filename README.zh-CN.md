@@ -2,11 +2,11 @@
 
 一款专注、键盘友好的跨平台任务管理器，覆盖 macOS、Windows 和 Linux——一个 Racket 核心驱动单一第一方 glaze 宿主（web UI），附带面向 agent 的 CLI，数据就是单个本地 SQLite 文件。
 
-[![release](https://img.shields.io/github/v/release/turlamai/taskly)](https://github.com/turlamai/taskly/releases/latest) ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey) ![built with](https://img.shields.io/badge/built%20with-Rivet-9333ea) [![CI](https://github.com/turlamai/taskly/actions/workflows/ci.yml/badge.svg)](https://github.com/turlamai/taskly/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
+[![release](https://img.shields.io/github/v/release/turlamai/taskly)](https://github.com/turlamai/taskly/releases/latest) ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey) ![built with](https://img.shields.io/badge/built%20with-Glaze%20%2B%20Rivet-9333ea) [![CI](https://github.com/turlamai/taskly/actions/workflows/ci.yml/badge.svg)](https://github.com/turlamai/taskly/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
 
 [English](README.md) · **中文**
 
-Taskly 构建在 [Rivet](https://github.com/turlamai/rivet)（类型化 RPC 契约）与 [glaze](https://github.com/turlamai/glaze)（窗口/托盘/热键运行时）之上：全部领域逻辑——SQLite 存储、排程、自然语言日期、校验、CLI——都在一个 Racket CS 核心里，每个桌面通过类型化 RPC 获得同一个轻薄的第一方宿主。共享领域逻辑归后端（提醒判定也在核心，见 #62）。
+Taskly 构建在 [Rivet](https://github.com/turlamai/rivet)（类型化 RPC 契约）与 [glaze](https://github.com/turlamai/glaze)（窗口/托盘/热键运行时）之上：全部领域逻辑——SQLite 存储、排程、自然语言日期、校验、CLI——都在一个 Racket CS 核心里；三个桌面平台共用同一个 glaze 宿主承载的 Web UI，宿主只做渲染和交互，经类型化 RPC 调用核心。共享领域逻辑归后端（提醒判定也在核心，见 #62）。
 
 | 桌面平台 | 宿主 |
 |---|---|
@@ -94,7 +94,7 @@ python3 shared/cli-golden/runner.py --binary scripts/taskly-cli.sh   # 63 例 go
 └─────────────────────────────┘            └────────────────────────────┘
 ```
 
-一套规格保证所有端一致：产品行为（[PRODUCT-SPEC](shared/spec/PRODUCT-SPEC.md)）、数据格式、CLI 契约、设计令牌、更新契约——都在 [shared/spec/](shared/spec/) 下。CI 在每次推送时用 golden 套件和字节级一致的 i18n 强制执行 CLI 契约；源码中的 `rivet-acceptance.rktd` 还要求 Windows、macOS arm64/x64、Linux 分别通过真实 RVT1、glaze 构建与真窗 §6 旅程验收（由 `scripts/acceptance/run-suites.rkt` 执行）。
+一套规格保证所有端一致：产品行为（[PRODUCT-SPEC](shared/spec/PRODUCT-SPEC.md)）、数据格式、CLI 契约、设计令牌、更新契约——都在 [shared/spec/](shared/spec/) 下。CI 在每次推送时用 golden 套件和字节级一致的 i18n 强制执行 CLI 契约；源码中的 `acceptance.rktd` 还要求 Windows、macOS arm64/x64、Linux 分别通过真实 RVT1、glaze 构建与真窗 §6 旅程验收（由 `scripts/acceptance/run-suites.rkt` 执行）。
 
 ## 反馈
 

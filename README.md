@@ -12,8 +12,8 @@ Taskly is built on [Rivet](https://github.com/turlamai/rivet) (typed RPC
 contract) and [glaze](https://github.com/turlamai/glaze) (window/tray/
 hotkey runtime): the entire domain — SQLite storage, scheduling,
 natural-language dates, validation, and the CLI — lives in one Racket CS
-core, and every desktop gets the same thin first-party host over typed
-RPC. Shared domain logic belongs in the backend (reminder
+core; the three desktop platforms share one glaze host carrying the same
+web UI, which only renders and interacts and calls the core over typed RPC. Shared domain logic belongs in the backend (reminder
 decisions included, #62).
 
 | Desktop | Host |
@@ -155,7 +155,7 @@ One spec keeps every surface consistent: product behavior
 design tokens, and the update contract — all under
 [shared/spec/](shared/spec/). CI enforces the CLI contract with the golden
 suite and byte-identical i18n on every push. The source-controlled
-`rivet-acceptance.rktd` additionally requires real RVT1, a glaze build,
+`acceptance.rktd` additionally requires real RVT1, a glaze build,
 and real-window §6 journey evidence on Windows, macOS arm64/x64, and
 Linux (executed by `scripts/acceptance/run-suites.rkt`).
 

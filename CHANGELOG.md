@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Repository (#222): the two project-owned manifests lose their rivet-line
+  names — `rivet.rktd` → `app.rktd` (release identity) and
+  `rivet-acceptance.rktd` → `acceptance.rktd` (acceptance contract). The
+  `release-update` acceptance suite now writes its evidence record under
+  `.glaze/acceptance/` with every other suite, so CI artifacts carry it.
+  Rivet stays only where it is a real dependency: the typed RPC engine,
+  the RPC schema and the signed update feed. Stale rivet-host statements
+  in the READMEs, UPDATE.md, UX-BENCHMARKS.md and the flatpak smoke
+  workflow are corrected.
+
 ## [0.1.1] - 2026-12-21
 
 ### Added

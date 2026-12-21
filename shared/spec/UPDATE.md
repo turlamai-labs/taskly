@@ -75,7 +75,7 @@ exists on all platforms from day one.
 | Linux x64 | signed tar.gz + AppImage entries | three install shapes (host declares `install-flavor` at startup): **AppImage** (`APPIMAGE` env set) — backend selects the signed AppImage artifact directly, stages beside the running image, verifies signed size/SHA-256, and atomically renames it over `$APPIMAGE` with exec bits set; host asks for consent, then `execl`s the replaced image. **deb/rpm** (exe under /opt/taskly or /usr) — no download: the dialog points at the system package manager (`updateUsePackageManager`), which owns the upgrade; no self-swap of a system-managed prefix. **tarball** — download + "open folder" manual extract, unchanged | Ed25519 wrapper signature + signed size/SHA-256 for tar.gz and AppImage | tarball wired since 1.2.0; AppImage in-place since 0.1.2 (signed-artifact hardening in 0.2.x); deb/rpm guidance since 0.1.2 |
 
 (The frozen v1 line used Velopack on Windows and a tarball replacer on
-Linux; those mechanisms died with that line — the Rivet hosts start from
+Linux; those mechanisms died with that line — the glaze host starts from
 the manifest feed above.)
 
 ## Installed lifecycle, backup and recovery
@@ -151,7 +151,7 @@ Inner manifest (decoded `payload`) — rivet's manifest schema:
 ```
 
 - `version` must equal the root `VERSION` file (release preflight checks
-  it, along with `rivet.rktd` and the updater module's embedded identity).
+  it, along with `app.rktd` and the updater module's embedded identity).
 - Clients fetch
   `https://github.com/turlamai/taskly/releases/latest/download/update-manifest.json`
   (the moving "latest" location; redirect-following is mandatory —
@@ -164,7 +164,7 @@ Inner manifest (decoded `payload`) — rivet's manifest schema:
 ## Release evidence (acceptance kind `release`)
 
 The update chain carries its own acceptance requirement in
-`rivet-acceptance.rktd` (`release-update` suite,
+`acceptance.rktd` (`release-update` suite,
 `racket/tests/release-update-test.rkt`), and the release pipeline's
 publish job runs the suite on the exact tree being published — a release
 cannot ship without its update evidence. The suite proves, at the

@@ -1,7 +1,7 @@
 #lang racket/base
 
 ;; Release identity and platform mapping for Taskly, duplicated from
-;; rivet.rktd — the packaged app cannot read the project file at runtime.
+;; app.rktd — the packaged app cannot read the project file at runtime.
 ;; scripts/check-release-version.sh re-checks app-version against VERSION.
 ;;
 ;; This is a leaf module on purpose: the CLI's `version` command reports

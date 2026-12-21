@@ -132,10 +132,10 @@ taskly/
 ├── flatpak/           # Linux Flatpak packaging (glaze payload)
 ├── docs/              # user guides + handoff/benchmark notes
 ├── site/              # GitHub Pages product site
-├── rivet.rktd         # release identity metadata
+├── app.rktd         # release identity metadata
 ├── rivet-schema.json  # RPC contract (unchanged by the host rewrite)
 ├── glaze-schema.json  # generated typed-route baseline
-├── rivet-acceptance.rktd  # executable acceptance contract
+├── acceptance.rktd  # executable acceptance contract
 └── verify.rkt         # real-window smoke + §6 journey verdicts
 ```
 

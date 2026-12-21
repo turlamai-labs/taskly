@@ -63,7 +63,7 @@ python3 scripts/gen-rpc-types.py           # 重生成 packages/core/src/rpc.ts
 raco glaze build --entry backend/main.rkt --name Taskly --version "$(cat VERSION)" --identifier app.taskly.Taskly --out dist
 
 # 发布链
-bash scripts/check-release-version.sh [tag]   # VERSION == rivet.rktd == version.rkt == info.rkt == package.json == tag；另核 CHANGELOG 段、build 号、更新 key id
+bash scripts/check-release-version.sh [tag]   # VERSION == app.rktd == version.rkt == info.rkt == package.json == tag；另核 CHANGELOG 段、build 号、更新 key id
 scripts/make-update-manifest.sh v<ver> <dist-dir>   # 签名更新清单（Ed25519，需 OpenSSL 3）
 
 # i18n / emoji 单源同步
@@ -75,20 +75,20 @@ scripts/sync-i18n.sh --check    # CI 模式：校验 zh/en 键齐 + emoji.json �
 方式更新 tracked remote。工作树非干净、分支已分叉或远端不可达时，保留现场并
 报告，不得用 stash/reset/清理生成目录掩盖状态。记录本次工作的起始 commit。
 
-`rivet-acceptance.rktd` 是可执行的完成定义，由 `scripts/acceptance/run-suites.rkt`
+`acceptance.rktd` 是可执行的完成定义，由 `scripts/acceptance/run-suites.rkt`
 按平台执行（逐 suite 日志 + summary + evidence 校验）。Agent 不得通过删除
 requirement、放宽断言、改 golden 期望或用 CLI 代替 GUI 行为来让变更变绿；
 required suite 只要在声明平台未执行、超时、失败或没有生成本次运行的新证据，
 就不能称为完成。真窗旅程的门禁与平台例外声明在 PRODUCT-SPEC §6。
 
-发布 = 改 `VERSION` + `rivet.rktd` + `racket/taskly/version.rkt` + `package.json` + `CHANGELOG.md`（同值）→ 推 tag `v*`，release.yml 自动打包三平台 + SHA256SUMS + 签名 update manifest（馈送保持 rivet 格式，`raco rivet sign-manifest` 签名）。
+发布 = 改 `VERSION` + `app.rktd` + `racket/taskly/version.rkt` + `package.json` + `CHANGELOG.md`（同值）→ 推 tag `v*`，release.yml 自动打包三平台 + SHA256SUMS + 签名 update manifest（馈送保持 rivet 格式，`raco rivet sign-manifest` 签名）。
 
 ## 实现路由（agent 按任务读真源）
 
 - **实现界面**：以 `design/prototype/` 为准——对照 HTML/CSS/JS 与实物截图验收，不依赖散文复述。原型里契约与脚手架混用（假数据、`TODAY` 常量）；行为拿不准时以 `shared/spec/PRODUCT-SPEC.md` 为准，不要从 JS 反推契约。
 - **Token/几何值**：唯一真源 = `design/prototype/shared.css`；web UI 经 `apps/desktop/src/style.css` 的 `@import` 单源引用（database-flow.css 同）。单一 web 宿主后无跨宿主常量门禁（旧三腿门禁已退役）；改值 = 只改 shared.css。
 - **行为契约**：`shared/spec/PRODUCT-SPEC.md`（§6 场景表 = 验收测试计划，覆盖映射见表后 Coverage map）；视觉语义 = `shared/spec/DESIGN-TOKENS.md`（值已指向 shared.css，只记语义与决策）。
-- **动共享层**（spec/prototype/scripts/rivet-acceptance.rktd）先 issue 声明，契约与实现同 commit 落账。
+- **动共享层**（spec/prototype/scripts/acceptance.rktd）先 issue 声明，契约与实现同 commit 落账。
 
 ## 契约文档（改任何行为前必读，改动必须同步契约）
 
@@ -130,8 +130,8 @@ taskly/
 ├── site/               GitHub Pages 站点（taskly.jrtx.site，pages.yml 部署）
 ├── docs/               用户文档（USER-GUIDE 等 .md）
 ├── .github/workflows/  ci.yml（contract·frontend·core+golden·三平台适配器·package-smoke）· acceptance.yml（三平台真窗全 suites）· release.yml（三平台打包+签名清单）
-├── VERSION + rivet.rktd + racket/taskly/version.rkt + package.json  版本同源（发版前必须同值）
-├── rivet-acceptance.rktd  可执行验收契约（run-suites.rkt 执行）
+├── VERSION + app.rktd + racket/taskly/version.rkt + package.json  版本同源（发版前必须同值）
+├── acceptance.rktd  可执行验收契约（run-suites.rkt 执行）
 ├── verify.rkt          真窗冒烟 + §6 全旅程 verdicts
 ├── ARCHITECTURE.md     架构决策记录
 └── CHANGELOG.md        发布说明来源（release 说明自动提取对应版本段）

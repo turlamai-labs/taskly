@@ -29,13 +29,10 @@ taskly-noise/
 noise-app-template/
 .zcode/
 
-## Rivet build artifacts
-.rivet/
-
 ## Racket compile cache
 compiled/
 
-## Rivet / glaze generated output
+## Generated output
 build/
 dist/
 
