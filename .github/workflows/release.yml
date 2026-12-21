@@ -660,7 +660,7 @@ jobs:
           trap 'rm -f "$KEY_PEM"' EXIT
           printf '%s\n' "$UPDATE_ED25519_PRIVATE_KEY" > "$KEY_PEM"
           bash scripts/check-release-signing-key.sh "$KEY_PEM"
-          scripts/make-update-manifest.sh "$GITHUB_REF_NAME" public "$KEY_PEM"
+          bash scripts/make-update-manifest.sh "$GITHUB_REF_NAME" public "$KEY_PEM"
           test -s public/update-manifest.json || {
             echo "::error::Signed update manifest missing; refusing to publish"
             exit 1
