@@ -23,7 +23,7 @@
 .db-menu .btn { display: flex; width: 100%; height: 32px; justify-content: flex-start; border: 0; background: none; font-size: 13px; font-weight: 400; }
 .db-menu .btn:hover, .db-menu .btn:focus-visible { background: var(--hover); }
 .db-menu .btn:focus-visible { outline: 2px solid var(--today); outline-offset: -2px; }
-.database-choice, .database-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+#app .database-choice, #app .database-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .database-choice { justify-content: center; }
 .dbstate .database-choice .btn { min-height: 36px; padding: 6px 16px; font-size: 13px; font-weight: 500; }
 .database-dialog { margin: auto; width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto; padding: 24px; border: 1px solid var(--divider); border-radius: 12px; background: var(--bg); color: var(--ink); box-shadow: var(--sh-2); }

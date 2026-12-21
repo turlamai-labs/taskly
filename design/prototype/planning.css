@@ -82,6 +82,7 @@ body.planning { display:block; padding:0; background:var(--bg); color:var(--ink)
 .planning .database-actions button{text-align:left;}
 .planning #databasePreview{border-top:1px solid var(--divider);padding-top:12px;}
 .planning #databaseOutcome{color:var(--ink2);overflow-wrap:anywhere;}
-.planning #databaseGate{padding:20px 0;}
+.planning #databaseGate{padding:20px 0;justify-items:center;text-align:center;}
+.planning #databaseGate .header-actions{justify-content:center;flex-wrap:wrap;}
 
 .planning #databasePreview footer{flex-wrap:wrap;}
