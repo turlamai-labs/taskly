@@ -8,5 +8,5 @@
                "glaze"))
 (define build-deps '("rackunit-lib"))
 (define pkg-desc "Taskly shared Racket application core")
-(define version "0.1.0")
+(define version "0.1.1")
 (define pkg-authors '("turlamai"))

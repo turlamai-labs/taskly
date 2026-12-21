@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Repository (#222, #223): the desktop source no longer depends on the
+  former RPC framework. Glaze provides the typed RPC, the native GLZ1
+  transport and the signed update feed; `glaze.rktd` and `product.rktd`
+  replace `rivet.rktd`, `glaze-schema.json` replaces the RPC schema
+  baseline, and `taskly-acceptance.rktd` is the acceptance contract
+  (`rivet-acceptance.rktd` → `taskly-acceptance.rktd`). The
+  `release-update` acceptance suite writes its evidence record under
+  `.glaze/acceptance/` with every other suite, so CI artifacts carry it;
+  `.rivet/` is no longer an output directory. Stale former-host statements
+  in the READMEs, UPDATE.md, UX-BENCHMARKS.md and the flatpak smoke
+  workflow are corrected.
+
+## [0.1.1] - 2026-12-21
+
 ### Added
 - V6 development host: native new-database preparation, with
   cancellation and no automatic selection.
@@ -84,6 +99,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   profile folder is not touched. Needs a build made after this change —
   the published 0.1.0 MSI does not do this.
 - Windows MSI: Glaze installer UX and app-icon fix (#143).
+- Linux packages: the AppImage staging tree is no longer included in the
+  release tarball (#147).
 
 ## [0.1.0] - 2026-11-20
 

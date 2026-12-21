@@ -27,7 +27,8 @@
 
 ;; The evidence path is the one declared in taskly-acceptance.rktd —
 ;; each platform's acceptance run executes on its own runner, so the
-;; single path carries that run's record.
+;; single path carries that run's record. It sits under .glaze/acceptance/
+;; with every other suite so the CI artifact upload carries it (#222).
 (define evidence-directory
   (build-path (current-directory) ".glaze" "acceptance"))
 (make-directory* evidence-directory)

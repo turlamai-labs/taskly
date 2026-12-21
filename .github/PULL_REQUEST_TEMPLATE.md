@@ -31,7 +31,7 @@ slice, or a new test added in the same commit.
 
 ## Checklist
 
-- [ ] Release prep only: `VERSION` == `rivet.rktd` == CHANGELOG section
+- [ ] Release prep only: `VERSION` == `product.rktd` == CHANGELOG section
       (`bash scripts/check-release-version.sh`)
 - [ ] Docs updated in the same change (README / USER-GUIDE, English + zh-CN)
 - [ ] Security-relevant behavior flagged per [SECURITY.md](../SECURITY.md)

@@ -22,7 +22,7 @@ change date as the rest of the Work.
    (`shared/cli-golden/`; spec: `shared/spec/CLI-SPEC.md`). Change the
    spec first, then `--record`, then review the diff — spec, goldens
    and implementation land in the same commit. Never weaken a
-   requirement in `rivet-acceptance.rktd` to make a change green.
+   requirement in `taskly-acceptance.rktd` to make a change green.
 3. **Fail honestly.** Unopenable databases exit 4 with the error on
    stderr; reminder delivery is staged (#131) and when OS notifications
    return, denied permission disables them for the session; a failed

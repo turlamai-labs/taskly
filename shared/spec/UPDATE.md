@@ -75,10 +75,8 @@ exists on all platforms from day one.
 | Linux x64 | signed tar.gz + AppImage entries | three install shapes (host declares `install-flavor` at startup): **AppImage** (`APPIMAGE` env set) — backend selects the signed AppImage artifact directly, stages beside the running image, verifies signed size/SHA-256, and atomically renames it over `$APPIMAGE` with exec bits set; host asks for consent, then `execl`s the replaced image. **deb/rpm** (exe under /opt/taskly or /usr) — no download: the dialog points at the system package manager (`updateUsePackageManager`), which owns the upgrade; no self-swap of a system-managed prefix. **tarball** — download + "open folder" manual extract, unchanged | Ed25519 wrapper signature + signed size/SHA-256 for tar.gz and AppImage | tarball wired since 1.2.0; AppImage in-place since 0.1.2 (signed-artifact hardening in 0.2.x); deb/rpm guidance since 0.1.2 |
 
 (The frozen v1 line used Velopack on Windows and a tarball replacer on
-Linux; those mechanisms died with that line — the retired native hosts used
-the manifest feed above. The desktop Glaze line preserves the compatible
-signed feed; the native installation flows in these tables are historical
-reference, not a claim of current in-app installation.)
+Linux; those mechanisms died with that line — the glaze host starts from
+the manifest feed above.)
 
 ## Installed lifecycle, backup and recovery
 
