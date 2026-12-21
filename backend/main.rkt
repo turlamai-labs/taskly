@@ -792,8 +792,12 @@
                           #:product-config (list (product-planning-selection-file)
                                                  (product-planning-lease-root))))
 
+;; Product entry: the packaged app runs the planning worker with the
+;; fixed application-home selection and lease paths. The legacy store is
+;; reachable only through the explicit legacy ownership the verifier and
+;; the V5 upgrade copy use; the packaged entry never selects it.
 (module+ main
-  (start-engine!)
+  (start-product-engine!)
 
   ;; TASKLY_TRANSPORT=http switches to the explicit dev adapter; the
   ;; production shape is the native GLZ1 carrier (no loopback TCP).

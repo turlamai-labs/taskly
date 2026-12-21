@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Planning workspace (#169) is now what the app opens. Views: Inbox,
+  Today, Upcoming, Anytime, Someday, Logbook and All; areas group
+  projects, projects group tasks. A task has a separate start date and
+  deadline. Daily, weekly and monthly repetition creates exactly one next
+  occurrence when one is completed; the completed one stays in the
+  Logbook. Today holds up to three focus tasks and a "Review today"
+  dialog lists what was completed, what remains and what is still in the
+  Inbox. Search also finds completed tasks. Manual order moves a task
+  within its visible group.
+- First run and recovery happen in the main window: create a database,
+  open an existing one, export a full backup, restore a backup as a new
+  database, or upgrade a closed V5 database into a separate copy. Nothing
+  is created, selected or upgraded without an explicit action; the
+  original file is kept. A new selection restarts the app.
+- Settings: close to tray, launch at login (installed builds only),
+  global capture shortcut recording, automatic update check with a
+  manual check.
+- Task details: quick schedule buttons (Today, Tomorrow, Anytime,
+  Someday) and a "More options" disclosure for repeat, priority, tags,
+  reminder time, link and subtasks.
+- Directory storage mode (#213): experimental development-only round
+  trip between two databases. There is no user-facing sync yet.
+
 ### Changed
 - Repository (#222, #223): the desktop source no longer depends on the
   former RPC framework. Glaze provides the typed RPC, the native GLZ1

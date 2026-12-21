@@ -100,7 +100,7 @@ export async function bootPlanning(startupOwner?:DatabaseOwner|'unavailable'):Pr
   const projectDialog=el('dialog');projectDialog.setAttribute('aria-label',tr('项目管理','Manage project'));
   const detail=el('dialog');detail.id='detail';detail.setAttribute('aria-label',tr('任务详情','Task details'));
   const review=el('dialog');review.id='reviewDialog';review.setAttribute('aria-label',tr('回顾今天','Review today'));
-  nav.append(el('strong','Taskly','nav-heading'),views,el('div',tr('领域与项目','Areas & projects'),'section-heading'),projects,button(tr('＋ 新建项目','＋ New project'),()=>showProject()),el('small',tr('开发候选库 · 非正式版本','Development candidate · not released'),'nav-foot'));
+  nav.append(el('strong','Taskly','nav-heading'),views,el('div',tr('领域与项目','Areas & projects'),'section-heading'),projects,button(tr('＋ 新建项目','＋ New project'),()=>showProject()));
   const database=createDatabaseDialog({api,generation:boundGeneration});
   const databaseOpen=button(tr('数据库','Database'),()=>{if(!busy)void database.open();});
   databaseOpen.id='databaseOpen';
@@ -206,7 +206,15 @@ export async function bootPlanning(startupOwner?:DatabaseOwner|'unavailable'):Pr
     title.name='title';const notes=el('textarea');notes.name='notes';notes.value=t.notes??'';
     const schedule=el('select');for(const v of ['inbox','anytime','someday','dated'] as const){const o=el('option',v==='dated'?tr('指定日期','Scheduled'):label(v));o.value=v;schedule.append(o);}schedule.value=t.plan.schedule;
     const start=input('date',t.plan.start??''),deadline=input('date',t.plan.deadline??'');
-    const repeat=el('select');for(const v of ['none','daily','weekly','monthly']){const o=el('option',v);o.value=v;repeat.append(o);}repeat.value=t.plan.recurrence;repeat.name='repeat';start.name='start';deadline.name='deadline';
+    // Quick schedule shortcuts only touch the draft; Save persists it.
+    const tomorrow=()=>{const d=new Date();d.setDate(d.getDate()+1);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
+    const shortcuts=el('div',undefined,'schedule-shortcuts');shortcuts.setAttribute('role','group');shortcuts.setAttribute('aria-label',tr('快速安排','Quick schedule'));
+    for(const [v,name,date] of [['today',tr('今天','Today'),day()],['tomorrow',tr('明天','Tomorrow'),tomorrow()],['anytime',tr('随时','Anytime'),null],['someday',tr('某天','Someday'),null]] as const){
+      shortcuts.append(button(name,()=>{schedule.value=date?'dated':v;start.value=date??'';if(v==='someday')deadline.value='';}));
+    }
+    const dates=el('div',undefined,'date-grid');dates.append(field(tr('开始日期','Start'),start),field(tr('截止日期','Deadline'),deadline));
+    const repeatNames={none:tr('不重复','None'),daily:tr('每日','Daily'),weekly:tr('每周','Weekly'),monthly:tr('每月','Monthly')} as const;
+    const repeat=el('select');for(const v of ['none','daily','weekly','monthly'] as const){const o=el('option',repeatNames[v]);o.value=v;repeat.append(o);}repeat.value=t.plan.recurrence;repeat.name='repeat';start.name='start';deadline.name='deadline';
     const projectInput=el('select');const none=el('option',tr('无项目','No project'));none.value='';projectInput.append(none);
     for(const p of state?.projects??[]){const o=el('option',p.name);o.value=String(p.id);projectInput.append(o);}projectInput.value=t.project===null?'':String(t.project);
     const priority=el('select');for(const [i,name] of [tr('无','None'),tr('低','Low'),tr('中','Medium'),tr('高','High')].entries()){const o=el('option',name);o.value=String(i);priority.append(o);}priority.value=String(t.priority);
@@ -218,7 +226,10 @@ export async function bootPlanning(startupOwner?:DatabaseOwner|'unavailable'):Pr
     const cancel=button(tr('取消','Cancel'),()=>{if(!busy)detail.close();});cancel.id='planningCancel';
     const save=el('button',tr('保存','Save'),'primary-action');save.type='submit';
     const footer=el('footer');const remove=button(tr('删除','Delete'),()=>{if(busy)return;void run(async()=>{const result=await api.deleteWithUndo(t.id);if(result.token===null)throw new Error(tr('任务不存在','Task not found'));undoToken=result.token;undo.hidden=false;detail.close();status.textContent=tr('任务已删除，可撤销','Task deleted; undo available');await refresh();});},'destructive');remove.id='planningDelete';footer.append(remove,cancel,save);
-    form.append(el('h2',tr('任务详情','Task details')),field(tr('标题','Title'),title),field(tr('备注','Notes'),notes),field(tr('项目','Project'),projectInput),field(tr('安排','Schedule'),schedule),field(tr('开始日期','Start'),start),field(tr('截止日期','Deadline'),deadline),field(tr('重复','Repeat'),repeat),field(tr('优先级','Priority'),priority),field(tr('标签（逗号分隔）','Tags (comma separated)'),tags),field(tr('链接','Link'),url),field(tr('提醒时间','Reminder time'),time),el('h3',tr('子任务','Subtasks')),subList,button(tr('＋ 子任务','＋ Subtask'),()=>addSub()),formError,footer);
+    // Optional fields stay behind one disclosure until needed (spec §13).
+    const more=el('details');more.className='more-options';
+    more.append(el('summary',tr('更多选项','More options')),field(tr('重复','Repeat'),repeat),field(tr('优先级','Priority'),priority),field(tr('标签（逗号分隔）','Tags (comma separated)'),tags),field(tr('提醒时间','Reminder time'),time),el('h3',tr('子任务','Subtasks')),subList,button(tr('＋ 子任务','＋ Subtask'),()=>addSub()),field(tr('链接','Link'),url));
+    form.append(el('h2',tr('任务详情','Task details')),field(tr('标题','Title'),title),field(tr('备注','Notes'),notes),field(tr('项目','Project'),projectInput),shortcuts,field(tr('安排','Schedule'),schedule),dates,more,formError,footer);
     form.addEventListener('submit',e=>{e.preventDefault();if(busy)return;void run(async()=>{
       formError.hidden=true;save.disabled=true;cancel.disabled=true;
       try{

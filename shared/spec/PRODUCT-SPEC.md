@@ -483,9 +483,9 @@ language through the platform culture/locale formatter (zh-CN / en-US).
   field (product decision, flagged as an intentional delta from 0.6.4).
 
 
-## 13. Planning-first design target (#169; not yet implemented)
+## 13. Planning-first product (#169)
 
-This section defines the next product design, not the current v5 storage or release contract. The interactive review surface is `design/prototype/planning.html`; existing v5 acceptance remains required until a compatible migration lands.
+Since the 2026-12-21 cutover this section is the product behavior of the packaged desktop entry; the v5 storage remains as the migration source, the explicit legacy ownership and the CLI contract. The interactive review surface is `design/prototype/planning.html`; the v5 verifier journeys stay required as long as the legacy store is reachable.
 
 - Inbox is a capture state, not a mandatory user-created list. Global quick add defaults to Inbox; a selected project captures into that project as Anytime, Today captures with local today's start date. Someday explicitly defers execution and cannot hold a deadline or active recurrence until rescheduled. Upcoming is a chronological view of future starts/deadlines. Anytime contains actionable unscheduled tasks. Logbook contains completed occurrences with completion dates. Search includes completed items; a task may appear in multiple smart views, never twice in one view.
 - Start date answers when work becomes actionable; deadline answers when it must finish. Today includes actionable started tasks and due/overdue deadlines; a future start alone must not mark a task overdue. A deadline before start is invalid. Inbox and Someday cannot carry a deadline or recurrence before triage/rescheduling. Dates are local civil days. Optional fields stay hidden until needed. Quick add must not pretend to parse new date syntax before the shared parser supports it.
@@ -628,9 +628,22 @@ batch where possible. No OS call blocks the database worker. A handoff
 already in progress can finish during a database switch; its stale
 acknowledgement cannot affect the new session. Product page reminder
 poll/ack requests are refused; the host is the only poller. Teardown
-stops the timer and bounds waiting for OS delivery. Legacy production
-entry remains unchanged until cutover. Injected handoff tests qualify
-logic, not permission, actual OS display, sleep or exit delivery.
+stops the timer and bounds waiting for OS delivery. Injected handoff
+tests qualify logic, not permission, actual OS display, sleep or exit
+delivery.
+
+### Product entry (cutover, 2026-12-21)
+
+The packaged entry (`backend/main.rkt` `module+ main`) starts the
+exclusive product worker described under "Product startup separation".
+A fresh profile shows the first-run canvas (create a database, or open an
+existing one); a profile that still holds a V5 database is offered the
+non-destructive upgrade copy and keeps the original file; a malformed or
+missing selection offers retry only. Nothing is created, selected or
+upgraded without an explicit action, and an explicit selection restarts
+the document. The legacy store stays reachable only through explicit
+legacy ownership — the V5 verifier journeys, the CLI with an explicit
+`--db`, and the V5 upgrade source — never through the packaged entry.
 
 ### V6 desktop behavior preferences
 
