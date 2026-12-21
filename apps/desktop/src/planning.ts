@@ -203,7 +203,7 @@ export async function bootPlanning(startupOwner?:DatabaseOwner|'unavailable'):Pr
   // captures into the current view. The hint mirrors the core's extractor.
   const dateCommand=/(?:^|\s)\+\d+[mhdwM](?:\s|$)|@(?:now|\d{1,2}(?::\d{2})?(?:am|pm)?)(?:\s+(?:tomorrow|tmw|mon|tue|wed|thu|fri|sat|sun))?$/i;
   quick.addEventListener('submit',e=>{e.preventDefault();const title=capture.value.trim();if(!title)return;void run(async()=>{
-    if(dateCommand.test(title)){await api.quickCapture(title);view='inbox';project=null;query='';search.value='';}
+    if(dateCommand.test(title)){await api.quickCapture(title);view='upcoming';project=null;query='';search.value='';}
     else await api.create(title,planFor(query?'inbox':view),!query&&view==='project'?project:null);
     capture.value='';await refresh();status.textContent=tr('任务已添加','Task added');capture.focus();
   });});

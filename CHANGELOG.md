@@ -29,8 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Someday) and a "More options" disclosure for repeat, priority, tags,
   reminder time, link and subtasks.
 - Quick add keeps the date shortcuts of the previous line: a trailing
-  `@10am tomorrow` or `+1d` is parsed by the core and captures into the
-  Inbox with a deadline; plain text captures into the current view.
+  `@10am tomorrow` or `+1d` is parsed by the core and captures a task
+  with a deadline and reminder time; plain text captures into the current
+  view.
 - Directory storage mode (#213): experimental development-only round
   trip between two databases. There is no user-facing sync yet.
 
