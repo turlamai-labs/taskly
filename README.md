@@ -1,8 +1,11 @@
 # Taskly
 
-A focused, keyboard-friendly task manager for macOS, Windows and Linux —
-one Racket core driving a single first-party glaze host (web UI) on every
-desktop, an agent-facing CLI, and a single local SQLite file.
+A local-first planning tool for macOS, Windows and Linux — Inbox, Today,
+Upcoming, Anytime, Someday and a Logbook, with areas, projects, start
+and deadline dates, daily/weekly/monthly repetition and a short daily
+review. One Racket core drives a single first-party glaze host (web UI)
+on every desktop, an agent-facing CLI, and a single local SQLite file
+you choose.
 
 [![release](https://img.shields.io/github/v/release/turlamai/taskly)](https://github.com/turlamai/taskly/releases/latest) ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey) ![built with](https://img.shields.io/badge/built%20with-Glaze-9333ea) [![CI](https://github.com/turlamai/taskly/actions/workflows/ci.yml/badge.svg)](https://github.com/turlamai/taskly/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
 
@@ -12,8 +15,7 @@ The new desktop source line uses [Glaze](https://github.com/turlamai/glaze)
 for typed RPC, native GLZ1 transport, windows, tray, hotkeys and signed
 updates. SQLite storage, scheduling, natural-language dates, validation,
 reminder decisions and the CLI live in one Racket CS core. The desktop
-build no longer requires the former RPC framework; the currently
-published preview predates the V6 cutover.
+build does not require the former RPC framework.
 
 | Desktop | Host |
 |---|---|

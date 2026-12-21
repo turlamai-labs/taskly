@@ -1,12 +1,12 @@
 # Taskly
 
-一款专注、键盘友好的跨平台任务管理器，覆盖 macOS、Windows 和 Linux——一个 Racket 核心驱动单一第一方 glaze 宿主（web UI），附带面向 agent 的 CLI，数据就是单个本地 SQLite 文件。
+一款本地优先的跨平台规划工具，覆盖 macOS、Windows 和 Linux：收件箱、今天、计划中、随时、某天与已完成记录，支持领域、项目、开始/截止日期、每日/每周/每月重复和简短的每日回顾。一个 Racket 核心驱动单一第一方 glaze 宿主（web UI），附带面向 agent 的 CLI，数据就是你自己选定位置的单个本地 SQLite 文件。
 
 [![release](https://img.shields.io/github/v/release/turlamai/taskly)](https://github.com/turlamai/taskly/releases/latest) ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey) ![built with](https://img.shields.io/badge/built%20with-Glaze-9333ea) [![CI](https://github.com/turlamai/taskly/actions/workflows/ci.yml/badge.svg)](https://github.com/turlamai/taskly/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
 
 [English](README.md) · **中文**
 
-新版桌面源码统一使用 [Glaze](https://github.com/turlamai/glaze)，负责类型化 RPC、原生 GLZ1 通信、窗口、托盘、热键和签名更新。SQLite 存储、排程、自然语言日期、校验、提醒判定与 CLI 共用一个 Racket CS 核心。桌面构建不再依赖旧 RPC 框架；当前已发布的预览版早于 V6 切换。
+新版桌面源码统一使用 [Glaze](https://github.com/turlamai/glaze)，负责类型化 RPC、原生 GLZ1 通信、窗口、托盘、热键和签名更新。SQLite 存储、排程、自然语言日期、校验、提醒判定与 CLI 共用一个 Racket CS 核心。桌面构建不依赖旧 RPC 框架。
 
 | 桌面平台 | 宿主 |
 |---|---|
