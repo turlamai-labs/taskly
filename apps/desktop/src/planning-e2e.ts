@@ -26,6 +26,18 @@ export async function runPlanningE2E(day:string,api:PlanningCandidateClient){
     let id=0;
     await until(async()=>{if(!idle())return false;const s=await api.snapshot(day,'today');id=s.tasks.find(t=>t.title===title)?.id??0;return id>0&&!!document.querySelector('[data-task-id="'+id+'"]');},'capture persisted');
     await report(stage,true,'created by real quick-add handler');
+    stage='date-command';
+    const dated='Planning verifier dated';
+    capture.value=dated+' @10am tomorrow';get<HTMLButtonElement>('#planningAdd').click();
+    let datedId=0;
+    await until(async()=>{if(!idle())return false;const s=await api.snapshot(day,'all');datedId=s.tasks.find(t=>t.title===dated)?.id??0;return datedId>0;},'dated capture persisted');
+    const datedDetail=await api.detail(datedId);
+    assert(datedDetail.plan.schedule==='dated'&&!!datedDetail.plan.deadline&&datedDetail.dueTime==='10:00'&&datedDetail.plan.deadline>day,'date command not parsed: '+JSON.stringify(datedDetail.plan)+' '+datedDetail.dueTime);
+    assert((await api.snapshot(day,'inbox')).tasks.some(t=>t.id===datedId),'dated capture must start in the Inbox');
+    await report(stage,true,'@10am tomorrow parsed by the core quick-capture parser');
+    // The dated capture switched the workspace to the Inbox; go back to Today.
+    get<HTMLButtonElement>('#nav [data-view=today]').click();
+    await until(()=>idle()&&!!document.querySelector('[data-task-id="'+id+'"]'),'back on Today');
     const row=()=>get<HTMLElement>('[data-task-id="'+id+'"]');
     stage='detail';
     row().querySelector<HTMLButtonElement>('.task-open')!.click();

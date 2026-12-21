@@ -198,8 +198,14 @@ export async function bootPlanning(startupOwner?:DatabaseOwner|'unavailable'):Pr
     }
     if(!snap.tasks.length)tasks.append(el('p',tr('暂无任务','No tasks'),'meta-text'));
   }
+  // A trailing date command (\"@9am\", \"+1d\", \"@5pm fri\") goes through the
+  // core's quick-capture parser into the Inbox with a deadline; plain text
+  // captures into the current view. The hint mirrors the core's extractor.
+  const dateCommand=/(?:^|\s)\+\d+[mhdwM](?:\s|$)|@(?:now|\d{1,2}(?::\d{2})?(?:am|pm)?)(?:\s+(?:tomorrow|tmw|mon|tue|wed|thu|fri|sat|sun))?$/i;
   quick.addEventListener('submit',e=>{e.preventDefault();const title=capture.value.trim();if(!title)return;void run(async()=>{
-    await api.create(title,planFor(query?'inbox':view),!query&&view==='project'?project:null);capture.value='';if(query){query='';search.value='';view='inbox';project=null;}await refresh();status.textContent=tr('任务已添加','Task added');capture.focus();
+    if(dateCommand.test(title)){await api.quickCapture(title);view='inbox';project=null;query='';search.value='';}
+    else await api.create(title,planFor(query?'inbox':view),!query&&view==='project'?project:null);
+    capture.value='';await refresh();status.textContent=tr('任务已添加','Task added');capture.focus();
   });});
   function showDetail(t:PlanningDetail){
     detail.replaceChildren();const form=el('form');const title=input('text',t.title);title.required=true;title.maxLength=1000;
