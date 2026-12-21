@@ -63,7 +63,7 @@ python3 scripts/gen-rpc-types.py           # 重生成 packages/core/src/rpc.ts
 raco glaze build --entry backend/main.rkt --name Taskly --version "$(cat VERSION)" --identifier app.taskly.Taskly --out dist
 
 # 发布链
-bash scripts/check-release-version.sh [tag]   # VERSION == app.rktd == version.rkt == info.rkt == package.json == tag；另核 CHANGELOG 段、build 号、更新 key id
+bash scripts/check-release-version.sh [tag]   # VERSION == rivet.rktd == version.rkt == info.rkt == package.json == tag；另核 CHANGELOG 段、build 号、更新 key id
 scripts/make-update-manifest.sh v<ver> <dist-dir>   # 签名更新清单（Ed25519，需 OpenSSL 3）
 
 # i18n / emoji 单源同步
@@ -81,7 +81,7 @@ requirement、放宽断言、改 golden 期望或用 CLI 代替 GUI 行为来让
 required suite 只要在声明平台未执行、超时、失败或没有生成本次运行的新证据，
 就不能称为完成。真窗旅程的门禁与平台例外声明在 PRODUCT-SPEC §6。
 
-发布 = 改 `VERSION` + `app.rktd` + `racket/taskly/version.rkt` + `package.json` + `CHANGELOG.md`（同值）→ 推 tag `v*`，release.yml 自动打包三平台 + SHA256SUMS + 签名 update manifest（馈送保持 rivet 格式，`raco rivet sign-manifest` 签名）。
+发布 = 改 `VERSION` + `rivet.rktd` + `racket/taskly/version.rkt` + `package.json` + `CHANGELOG.md`（同值）→ 推 tag `v*`，release.yml 自动打包三平台 + SHA256SUMS + 签名 update manifest（馈送保持 rivet 格式，`raco rivet sign-manifest` 签名）。
 
 ## 实现路由（agent 按任务读真源）
 
@@ -130,7 +130,7 @@ taskly/
 ├── site/               GitHub Pages 站点（taskly.jrtx.site，pages.yml 部署）
 ├── docs/               用户文档（USER-GUIDE 等 .md）
 ├── .github/workflows/  ci.yml（contract·frontend·core+golden·三平台适配器·package-smoke）· acceptance.yml（三平台真窗全 suites）· release.yml（三平台打包+签名清单）
-├── VERSION + app.rktd + racket/taskly/version.rkt + package.json  版本同源（发版前必须同值）
+├── VERSION + rivet.rktd + racket/taskly/version.rkt + package.json  版本同源（发版前必须同值）
 ├── acceptance.rktd  可执行验收契约（run-suites.rkt 执行）
 ├── verify.rkt          真窗冒烟 + §6 全旅程 verdicts
 ├── ARCHITECTURE.md     架构决策记录

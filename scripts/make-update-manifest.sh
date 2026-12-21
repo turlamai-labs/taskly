@@ -34,8 +34,8 @@ VERSION="${TAG#v}"
   exit 1
 }
 
-APPLICATION_ID="$(sed -nE 's/.*\(identifier \. "([^"]+)"\).*/\1/p' "$ROOT/app.rktd" | head -n1)"
-BUILD="$(sed -nE 's/.*\(build \. ([0-9]+)\).*/\1/p' "$ROOT/app.rktd" | head -n1)"
+APPLICATION_ID="$(sed -nE 's/.*\(identifier \. "([^"]+)"\).*/\1/p' "$ROOT/rivet.rktd" | head -n1)"
+BUILD="$(sed -nE 's/.*\(build \. ([0-9]+)\).*/\1/p' "$ROOT/rivet.rktd" | head -n1)"
 KEY_ID="$(sed -n 's/^(define update-key-id "\([^"]*\)".*/\1/p' "$ROOT/racket/taskly/updater.rkt")"
 [[ -n "$APPLICATION_ID" && -n "$BUILD" && "$KEY_ID" =~ ^[A-Za-z0-9._-]+$ ]] || {
   echo "error: could not read the release identity or update-key-id" >&2

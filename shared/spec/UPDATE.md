@@ -151,7 +151,7 @@ Inner manifest (decoded `payload`) — rivet's manifest schema:
 ```
 
 - `version` must equal the root `VERSION` file (release preflight checks
-  it, along with `app.rktd` and the updater module's embedded identity).
+  it, along with `rivet.rktd` and the updater module's embedded identity).
 - Clients fetch
   `https://github.com/turlamai/taskly/releases/latest/download/update-manifest.json`
   (the moving "latest" location; redirect-following is mandatory —

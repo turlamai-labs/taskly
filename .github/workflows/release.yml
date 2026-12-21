@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Version preflight (VERSION == app.rktd == updater == package.json == tag)
+      - name: Version preflight (VERSION == rivet.rktd == updater == package.json == tag)
         run: |
           if [[ "$GITHUB_REF" != refs/tags/v* ]]; then
             bash scripts/check-release-version.sh
