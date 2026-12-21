@@ -78,7 +78,7 @@
             <div class="kit-container">
                 <span class="kit-eyebrow" data-i18n="hero.eyebrow">本地任务管理 · macOS / Windows / Linux</span>
                 <h1><span data-i18n="hero.h1a">把想做的事记下来，</span> <span class="kit-accent-word" data-i18n="hero.h1b">把今天安排清楚。</span></h1>
-                <p class="kit-lead" data-i18n="hero.lead">随手记下待办，安排日期，用清单和「今天」视图专注眼前的事。你的任务保存在自己选择的本地文件中。</p>
+                <p class="kit-lead" data-i18n="hero.lead">先记进收件箱，再安排到今天或某个日期，按项目归类，做完的进“已完成”记录。你的任务保存在自己选择的本地文件中。</p>
                 <div class="kit-btn-row">
                     <div class="kit-dl">
                         <a class="kit-btn kit-btn--primary" data-kit-dl-primary href="https://github.com/turlamai/taskly/releases/latest">
@@ -160,7 +160,7 @@
                     <div class="kit-card" style="grid-column: span 2;">
                         <span class="kit-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><path d="M12 15V3"/></svg></span>
                         <h3 data-i18n="f4.title">备份与安全迁移</h3>
-                        <p data-i18n="f4.body">退出所有 Taskly 进程后备份整个数据目录。不要让多台设备同时编辑备份与迁移中的 SQLite 文件；WAL 不提供跨设备文件同步。</p>
+                        <p data-i18n="f4.body">“数据库”按钮可导出完整备份、从备份恢复为新文件、把旧版数据库升级为新副本，原文件都会保留。多台设备同时编辑同一个数据库文件不受支持。</p>
                         <p style="margin-top: 14px;"><span class="kit-badge" data-i18n="f4.tag">保留你的副本。</span></p>
                     </div>
                 </div>
@@ -223,7 +223,7 @@
                 <div class="kit-steps" style="margin-top: 44px;">
                     <div class="kit-step">
                         <h3>01</h3>
-                        <p data-i18n="start.s1">创建清单，添加一条不含敏感信息的任务；保存前核对解析出的日期。</p>
+                        <p data-i18n="start.s1">创建新数据库，在收件箱里添加一条不含敏感信息的任务；需要日期时在详情里设置。</p>
                     </div>
                     <div class="kit-step">
                         <h3>02</h3>
@@ -231,7 +231,7 @@
                     </div>
                     <div class="kit-step">
                         <h3>03</h3>
-                        <p data-i18n="start.s3">提醒字段会持久化，但 OS 通知投递仍在 staged（#131）——任何状态下都暂不要期待横幅。</p>
+                        <p data-i18n="start.s3">提醒由应用每分钟检查并通过系统通知投递；显示效果以实机为准。</p>
                     </div>
                 </div>
                 <p class="kit-text-2" style="margin-top: 30px; max-width: 62ch;"><span data-i18n="start.limits-a">提醒选择逻辑仍需跨宿主收敛（</span><a href="https://github.com/turlamai/taskly/issues/62">#62</a><span data-i18n="start.limits-b">）。OS 通知投递仍在 staged（#131）。桌面发行包尚未附带独立 CLI；源码 CLI 用法见 README。</span></p>
@@ -317,7 +317,7 @@
     "hero.github": "在 GitHub 查看",
     "hero.h1a": "把想做的事记下来，",
     "hero.h1b": "把今天安排清楚。",
-    "hero.lead": "随手记下待办，安排日期，用清单和「今天」视图专注眼前的事。你的任务保存在自己选择的本地文件中。",
+    "hero.lead": "先记进收件箱，再安排到今天或某个日期，按项目归类，做完的进“已完成”记录。你的任务保存在自己选择的本地文件中。",
     "dl.generic": "获取 Taskly",
     "dl.linux": "Linux 版",
     "dl.mac": "macOS 版",
@@ -346,7 +346,7 @@
     "f2.title": "隐私优先",
     "f3.body": "在 macOS、Windows 和 Linux 上使用同一套界面与交互。",
     "f3.title": "真正的跨平台",
-    "f4.body": "退出所有 Taskly 进程后备份整个数据目录。不要让多台设备同时编辑云端副本中的 SQLite 文件；WAL 不提供跨设备文件同步。",
+    "f4.body": "“数据库”按钮可导出完整备份、从备份恢复为新文件、把旧版数据库升级为新副本，原文件都会保留。多台设备同时编辑同一个数据库文件不受支持。",
     "f4.tag": "保留你的副本。",
     "f4.title": "备份与安全迁移",
     "cli.avail-a": "桌面安装包目前不包含独立的",
@@ -378,9 +378,9 @@
     "start.limits-a": "提醒选择逻辑仍需跨宿主收敛（",
     "start.limits-b": "）。OS 通知投递仍在 staged（#131）。桌面发行包尚未附带独立 CLI；源码 CLI 用法见 README。",
     "start.note": "提供 macOS、Windows、Linux 桌面预览版。按发布附件标注选择系统与 CPU；移动端和手表端尚未交付。",
-    "start.s1": "创建清单，添加一条不含敏感信息的任务；保存前核对解析出的日期。",
+    "start.s1": "创建新数据库，在收件箱里添加一条不含敏感信息的任务；需要日期时在详情里设置。",
     "start.s2": "完成任务，重新打开应用，确认状态已保存。",
-    "start.s3": "提醒字段会持久化，但 OS 通知投递仍在 staged（#131）——任何状态下都暂不要期待横幅。",
+    "start.s3": "提醒由应用每分钟检查并通过系统通知投递；显示效果以实机为准。",
     "start.title": "从一次有效使用开始。",
     "footer.changelog": "更新日志",
     "footer.family": "家族",
@@ -403,7 +403,7 @@
     "hero.github": "View on GitHub",
     "hero.h1a": "Get tasks out of your head.",
     "hero.h1b": "Make today clear.",
-    "hero.lead": "Capture tasks, set due dates, and focus on what matters with lists and the Today view. Your tasks live in a local file you choose.",
+    "hero.lead": "Capture into the Inbox, schedule for Today or a later date, group by project, and keep a Logbook of what is done. Your tasks live in a local file you choose.",
     "dl.generic": "Get Taskly",
     "dl.linux": "For Linux",
     "dl.mac": "For macOS",
@@ -432,7 +432,7 @@
     "f2.title": "Private by design",
     "f3.body": "Use the same interface and interactions on macOS, Windows and Linux.",
     "f3.title": "Truly cross-platform",
-    "f4.body": "Quit all Taskly processes, then back up the whole data directory. Do not concurrently edit a cloud-synced SQLite file across devices; WAL is not cross-device synchronization.",
+    "f4.body": "The Database button exports a full backup, restores a backup as a new file or upgrades a previous database to a separate copy; the original is kept. Editing one database file from several devices at once is not supported.",
     "f4.tag": "Keep your own copy.",
     "f4.title": "Back up and move safely",
     "cli.avail-a": "The desktop downloads do not yet include a standalone ",
@@ -464,9 +464,9 @@
     "start.limits-a": "Notification selection still needs cross-host consolidation (",
     "start.limits-b": "). OS notification delivery is staged (#131). The standalone packaged CLI is not yet part of desktop releases; source CLI instructions remain in the README.",
     "start.note": "Desktop previews for macOS, Windows and Linux. Select the OS and CPU shown on the release asset; mobile and watch applications are not delivered products.",
-    "start.s1": "Create a list and add one non-sensitive task. Check the parsed date before saving.",
+    "start.s1": "Create a new database and add one non-sensitive task in the Inbox; set a date in the details when needed.",
     "start.s2": "Complete the task, reopen the application and confirm the saved state.",
-    "start.s3": "Reminder fields persist, but OS notification delivery is staged (#131) — do not expect banners yet, in any state.",
+    "start.s3": "Reminders are checked every minute and delivered as system notifications; actual display depends on the machine.",
     "start.title": "Start with one useful session.",
     "footer.changelog": "Changelog",
     "footer.family": "Family",
