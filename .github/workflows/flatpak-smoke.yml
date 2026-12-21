@@ -46,30 +46,21 @@ jobs:
           # test validates the pipeline, not a specific version.
           VERSION="$(gh release list -R turlamai/taskly --limit 5 --json tagName,isDraft --jq '.[] | select(.isDraft|not) | .tagName' | head -1 | sed 's/^v//')"
           if [ -z "${VERSION}" ]; then
-            echo "glaze=false" >> "$GITHUB_OUTPUT"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "::notice::no published release yet; flatpak smoke skipped"
             exit 0
           fi
           echo "Smoke payload version: ${VERSION}"
           gh release download "v${VERSION}" -R turlamai/taskly \
             -p "taskly-${VERSION}-linux-${ARCH}.tar.gz" -D . --clobber
-          # Generation guard (issue #141): releases published before the
-          # glaze rewrite carry the rivet payload (RivetHost + runtime/),
-          # which the glaze flatpak manifest cannot bundle. Skip the smoke
-          # until the first glaze-line release exists; main stays green in
-          # the meantime and the leg activates itself on that release.
-          # Entries are tarred from inside dist/, so they carry a ./ prefix.
-          if tar tzf "taskly-${VERSION}-linux-${ARCH}.tar.gz" | grep -Eq '^\./?bin/'; then
-            echo "glaze=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "glaze=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::latest release v${VERSION} is a pre-glaze payload; flatpak smoke skipped until the first glaze-line release"
-          fi
+          # Every published release since the 0.1.0 reset is a glaze payload;
+          # the pre-glaze generation guard retired with the rivet line (#222).
+          echo "ready=true" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
           ARCH: ${{ matrix.arch }}
       - name: Build the bundle (same steps as the release leg)
-        if: steps.payload.outputs.glaze == 'true'
+        if: steps.payload.outputs.ready == 'true'
         run: |
           set -euo pipefail
           VERSION="$(ls taskly-*-linux-*.tar.gz | head -1 | sed -E 's/taskly-([^-]+)-linux-.*/\1/')"
@@ -90,7 +81,7 @@ jobs:
           sha256sum "taskly-${VERSION}-linux-${ARCH}.flatpak" \
             > "taskly-${VERSION}-linux-${ARCH}.flatpak.sha256"
       - name: Sandbox execution check
-        if: steps.payload.outputs.glaze == 'true'
+        if: steps.payload.outputs.ready == 'true'
         run: |
           set -euo pipefail
           sudo apt-get install --yes xvfb x11-utils
@@ -115,12 +106,12 @@ jobs:
           kill "$run_pid" 2>/dev/null || pkill -f site.jrtx.taskly || true
           kill "$xvfb_pid" 2>/dev/null || true
       - name: Dump build dirs (diagnosis)
-        if: failure() && steps.payload.outputs.glaze == 'true'
+        if: failure() && steps.payload.outputs.ready == 'true'
         run: |
           find .flatpak-builder/build -maxdepth 3 | head -40 || true
           find . -maxdepth 2 -name "taskly-linux-*" -o -maxdepth 2 -name "*.tar.gz" | head -10
       - uses: actions/upload-artifact@v4
-        if: steps.payload.outputs.glaze == 'true'
+        if: steps.payload.outputs.ready == 'true'
         with:
           name: flatpak-smoke-${{ matrix.arch }}
           path: taskly-*.flatpak*

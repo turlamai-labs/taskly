@@ -1,10 +1,11 @@
 #lang racket/base
 
 ;; Executable acceptance runner for the glaze rewrite (issue #141 slice 5).
-;; Reads rivet-acceptance.rktd, runs every suite declared for the current
-;; platform, and archives per-suite logs plus a summary under
-;; .glaze/acceptance/. A suite passes only when its command exits 0 AND
-;; every declared evidence file exists afterwards. Any failure exits 1.
+;; Reads acceptance.rktd (the product's own contract, #222), runs every
+;; suite declared for the current platform, and archives per-suite logs
+;; plus a summary under .glaze/acceptance/. A suite passes only when its
+;; command exits 0 AND every declared evidence file exists afterwards.
+;; Any failure exits 1.
 ;;
 ;; Run from the repository root: racket scripts/acceptance/run-suites.rkt
 
@@ -15,7 +16,7 @@
          racket/string
          racket/system)
 
-(define-runtime-path manifest-path "../../rivet-acceptance.rktd")
+(define-runtime-path manifest-path "../../acceptance.rktd")
 
 (define platform
   (case (system-type 'os)

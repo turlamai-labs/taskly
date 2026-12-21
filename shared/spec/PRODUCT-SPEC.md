@@ -295,7 +295,7 @@ differ between platforms.
 | Backup restore confirm | valid backup file; active database | preview shows counts, then confirm | lists + tasks replaced in one transaction; refresh preserves the restored data |
 | Backup restore refused | invalid/oversized file, or active database changed since preview | attempt restore | nothing changes; actionable message |
 
-Coverage map (enforcement lives in the `rivet-acceptance.rktd` suites, run
+Coverage map (enforcement lives in the `acceptance.rktd` suites, run
 by `scripts/acceptance/run-suites.rkt`; this table is the pointer, not a
 second spec). Journey ids refer to the in-page harness
 (`apps/desktop/src/e2e.ts`) executed inside the real window by
@@ -321,7 +321,7 @@ second spec). Journey ids refer to the in-page harness
 | About + update check (#157) | web-ui-journeys j18 (identity + diagnostics, auto-check toggle, silent check skips when off, stamps once, 4-hour throttle, manual check bypasses it, outcome rendered with reason and next step) · `verify.rkt` open-url-refused (whitelist) · embedded-wire (`app_info`) | ✅ all platforms |
 
 Gaps are the acceptance queue: closing one means adding a requirement to
-`rivet-acceptance.rktd` — never softening existing ones.
+`acceptance.rktd` — never softening existing ones.
 
 Declared host exception (single web host, glaze rewrite #141): OS-native
 modal pickers (folder/file/save dialogs) cannot be clicked by a headless

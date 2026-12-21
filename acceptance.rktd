@@ -61,4 +61,4 @@
              (platforms . (windows macos linux))
              (command . ("racket" "scripts/acceptance/release-update.rkt"))
              (timeout-seconds . 900)
-             (evidence . (".rivet/acceptance/release-update.json"))))))
+             (evidence . (".glaze/acceptance/release-update.json"))))))

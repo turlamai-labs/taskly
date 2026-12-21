@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Repository (#222): the project-owned acceptance contract loses its
+  rivet-line name — `rivet-acceptance.rktd` → `acceptance.rktd`. The
+  `release-update` acceptance suite now writes its evidence record under
+  `.glaze/acceptance/` with every other suite, so CI artifacts carry it,
+  and `.rivet/` is no longer an output directory. `rivet.rktd` stays: it
+  is Rivet's project manifest, which `raco rivet schema check` and
+  `raco rivet sign-manifest` require by that name. Rivet otherwise stays
+  only where it is a real dependency: the typed RPC engine, the RPC
+  schema and the signed update feed. Stale rivet-host statements in the
+  READMEs, UPDATE.md, UX-BENCHMARKS.md and the flatpak smoke workflow are
+  corrected.
+
 ## [0.1.1] - 2026-12-21
 
 ### Added
