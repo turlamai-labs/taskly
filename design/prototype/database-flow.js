@@ -14,6 +14,12 @@
     return { active: null, records: [] };
   }
   let state = readRegistry();
+  // ?db-state=empty shows the first-run canvas without touching the registry.
+  if (scenario === 'empty') { state = { active: null, records: [] }; readRegistry = function () { return { active: null, records: [] }; }; }
+  // ?db-state=missing needs a recorded database to lose.
+  if (scenario === 'missing' && !state.records.length) {
+    state = { active: 'db-lost', records: [{ id: 'db-lost', name: '工作', path: 'D:\\Sync\\Taskly\\工作\\taskly.sqlite', tasks: [] }] };
+  }
   const defaultLists = {
     work:      { name: '工作', emoji: '💼', color: 'var(--list-cyan)' },
     home:      { name: '家',   emoji: '🏠', color: 'var(--list-green)' },
@@ -34,35 +40,76 @@
   }
   const canonical = function (path) { return path.trim().replace(/\\/g, '/').replace(/\/+$/, ''); };
 
-  const gate = document.createElement('section');
-  gate.className = 'database-gate';
-  gate.setAttribute('aria-labelledby', 'databaseWelcomeTitle');
-  gate.innerHTML = '<h1 id="databaseWelcomeTitle">打开任务数据库</h1>' +
-    '<div class="database-recovery" id="databaseRecovery" hidden><p id="databaseMissingPath"></p><div class="database-choice"><button class="btn primary" type="button" data-db-action="relocate">重新定位…</button><button class="btn" type="button" data-db-action="retry">重试</button></div></div>' +
-    '<div class="database-choice"><button class="btn primary" type="button" data-db-action="create">创建数据库…</button><button class="btn" type="button" data-db-action="open">打开已有数据库…</button></div>';
-  if (main) root.insertBefore(gate, root.querySelector('.app'));
+  // There is no separate gate page: the main window always shows, and the
+  // canvas carries the no-database state (first run / last one missing).
+  // Create / open live in that state, and once a database is open they sit
+  // behind the database name in the sidebar footer.
+  let menuTrigger = null;
+  const canvasState = document.createElement('div');
+  canvasState.className = 'dbstate';
+  canvasState.id = 'dbState';
+  canvasState.setAttribute('aria-labelledby', 'dbStateTitle');
+  canvasState.hidden = true;
+  canvasState.innerHTML = '<h2 id="dbStateTitle"></h2><p id="dbStateBody"></p>' +
+    '<p class="dbstate-path" id="dbStatePath" hidden></p>' +
+    '<p class="database-error" id="databaseGateError" role="alert" hidden></p>' +
+    '<div class="database-choice" id="dbStateActions"></div>';
+  if (main) root.querySelector('.pane').insertBefore(canvasState, root.querySelector('.statusbar'));
+  const CANVAS_ACTIONS = {
+    empty: [['create', '创建数据库…', 'primary'], ['open', '打开已有数据库…', '']],
+    blocked: [['relocate', '重新定位…', 'primary'], ['retry', '重试', ''], ['open', '打开已有数据库…', '']]
+  };
+  function closeMenu(restoreFocus) {
+    const menu = document.getElementById('dbMenu');
+    if (!menu || menu.hidden) return;
+    menu.hidden = true;
+    document.getElementById('dbMenuBtn').setAttribute('aria-expanded', 'false');
+    if (restoreFocus && menuTrigger) menuTrigger.focus();
+  }
 
   const dialog = document.createElement('dialog');
   dialog.className = 'database-dialog';
   dialog.setAttribute('aria-labelledby', 'databaseDialogTitle');
   dialog.innerHTML = '<h2 id="databaseDialogTitle">创建数据库</h2><p id="databaseDialogDescription"></p>' +
     '<div id="databaseFields"><label class="field" id="databaseNameField"><span class="flabel">数据库名称</span><input class="input" id="databaseName" maxlength="64" autocomplete="off" value="我的任务"></label>' +
-    '<label class="field"><span class="flabel" id="databasePathLabel">保存文件夹 · 演示</span><input class="input" id="databasePath" maxlength="500" autocomplete="off" placeholder="输入你选择的文件夹位置" aria-describedby="databasePathHelp databaseError"></label><p class="database-help" id="databasePathHelp"></p></div>' +
+    // One control carries the whole intent: the location itself is the
+    // picker. Empty it names the action; once chosen it shows the location.
+    '<div class="field"><div class="flabel" id="databasePathLabel">保存文件夹</div><button class="btn database-location" type="button" id="databasePick" aria-labelledby="databasePathLabel databasePathText" aria-describedby="databaseError"><span id="databasePickIcon"></span><span class="database-location-text" id="databasePathText"></span>' + T.ICONS.chevDown + '</button></div></div>' +
     '<p class="database-confirm" id="databaseConfirm" hidden></p><p class="database-error" id="databaseError" role="alert" hidden></p>' +
     '<div class="database-actions"><button class="btn" type="button" id="databaseCancel">取消</button><button class="btn primary" type="button" id="databaseApply">创建并打开</button></div>';
   root.appendChild(dialog);
   const $ = function (id) { return dialog.querySelector('#' + id); };
+  let chosenPath = '';
+  const picksFile = function () { return mode === 'open' || mode === 'relocate'; };
+  function renderLocation() {
+    const text = $('databasePathText');
+    $('databasePickIcon').innerHTML = picksFile() ? T.ICONS.file : T.ICONS.folder;
+    $('databasePick').classList.toggle('is-set', !!chosenPath);
+    text.classList.toggle('is-path', !!chosenPath);
+    const shown = chosenPath.replace(/\//g, '\\'); // Recorded paths are canonical; show them the Windows way like the demo picks.
+    text.textContent = chosenPath ? shown : picksFile() ? '选择文件…' : '选择文件夹…';
+    text.title = shown;
+  }
   function fail(text) {
     $('databaseError').hidden = false;
     $('databaseError').textContent = text;
-    $('databasePath').setAttribute('aria-invalid', 'true');
-    $('databasePath').focus();
+    $('databasePick').setAttribute('aria-invalid', 'true');
+    $('databasePick').focus();
   }
   function clearError() {
     $('databaseError').hidden = true;
     $('databaseError').textContent = '';
-    $('databasePath').removeAttribute('aria-invalid');
+    $('databasePick').removeAttribute('aria-invalid');
   }
+  // Stands in for the native folder / file picker the product opens.
+  $('databasePick').addEventListener('click', function () {
+    chosenPath = picksFile()
+      ? 'D:\\Sync\\Taskly\\工作\\taskly.sqlite'
+      : mode === 'migrate' ? 'D:\\Sync\\Taskly\\新位置' : 'D:\\Sync\\Taskly\\我的任务';
+    renderLocation();
+    clearError();
+    $('databaseApply').focus();
+  });
   function select(nextMode, button) {
     if (nextMode === 'retry') {
       // The failure specimen resolves on retry; a native host would check the file.
@@ -75,32 +122,34 @@
     const db = last();
     const titles = { create: '创建数据库', open: '打开已有数据库', migrate: '迁移数据库', relocate: '重新定位数据库', reveal: '所在文件夹' };
     $('databaseDialogTitle').textContent = titles[mode];
-    $('databaseDialogDescription').textContent = mode === 'create'
-      ? '在指定文件夹中创建 taskly.sqlite。'
-      : mode === 'open' ? '输入数据库文件的完整路径。'
-      : mode === 'migrate' ? '先选择目标文件夹，再确认迁移。原生应用应在迁移成功后切换，失败时继续使用原位置。此处仅模拟。'
-      : mode === 'relocate' ? '输入原数据库文件现在的位置。'
-      : '原生应用会在系统文件管理器中显示此文件夹。当前原型无法打开系统目录。';
+    // Only the two steps that need it get a sentence; the fields speak for the rest.
+    const description = mode === 'migrate'
+      ? '把数据库移到另一个文件夹。下一步会请你确认。'
+      : mode === 'reveal' ? '产品中直接在文件管理器里打开这个文件夹；原型只能显示路径。' : '';
+    $('databaseDialogDescription').textContent = description;
+    $('databaseDialogDescription').hidden = !description;
     $('databaseFields').hidden = mode === 'reveal';
     $('databaseNameField').hidden = mode !== 'create';
     $('databaseName').value = '我的任务';
-    $('databasePathLabel').textContent = mode === 'open' || mode === 'relocate' ? '数据库文件位置 · 演示' : '保存文件夹 · 演示';
-    $('databasePath').value = mode === 'relocate' && db ? db.path : '';
-    $('databasePath').placeholder = mode === 'open' || mode === 'relocate' ? '例如：我的同步目录 / taskly.sqlite' : '例如：我的同步目录 / Taskly';
-    $('databasePathHelp').textContent = '此操作仅作演示，不读写实际文件。';
+    $('databasePathLabel').textContent = picksFile() ? '数据库文件' : '保存文件夹';
+    chosenPath = mode === 'relocate' && db ? db.path : '';
+    renderLocation();
     $('databaseConfirm').hidden = mode !== 'reveal';
     $('databaseConfirm').textContent = db ? db.path.replace(/[/\\][^/\\]+$/, '') : '';
     $('databaseCancel').hidden = mode === 'reveal';
     $('databaseApply').textContent = mode === 'create' ? '创建并打开' : mode === 'migrate' ? '继续' : mode === 'reveal' ? '知道了' : '打开';
     clearError();
     dialog.showModal();
-    (mode === 'reveal' ? $('databaseApply') : mode === 'create' ? $('databaseName') : $('databasePath')).focus();
+    (mode === 'reveal' ? $('databaseApply') : mode === 'create' ? $('databaseName') : $('databasePick')).focus();
   }
   function apply() {
     if (mode === 'reveal') { dialog.close(); return; }
-    let path = canonical($('databasePath').value);
+    let path = canonical(chosenPath);
     const name = $('databaseName').value.trim();
-    if (!path) { fail('请选择一个位置。当前数据库保持不变。'); return; }
+    if (!path) {
+      fail(mode === 'create' ? '请选择保存文件夹。' : mode === 'migrate' ? '请选择要迁移到的文件夹。' : mode === 'relocate' ? '请选择数据库文件现在的位置。' : '请选择要打开的数据库文件。');
+      return;
+    }
     if (mode === 'create' && (!name || /[\\/:*?"<>|]/.test(name))) {
       fail('请填写名称，且不要包含 / \\ : * ? " < > |。'); $('databaseName').focus(); return;
     }
@@ -121,7 +170,7 @@
       confirmMigration = true;
       $('databaseFields').hidden = true;
       $('databaseConfirm').hidden = false;
-      $('databaseConfirm').textContent = '从：' + last().path + '\n迁移到：' + path + '\n全部任务随数据库保留。只有成功后才切换位置；失败时保留原位置。此处仅模拟。';
+      $('databaseConfirm').textContent = '从：' + last().path + '\n迁移到：' + path + '\n迁移成功后才会切换，任务全部保留。';
       $('databaseApply').textContent = '确认迁移';
       $('databaseCancel').focus(); return;
     }
@@ -149,19 +198,48 @@
   dialog.addEventListener('close', function () { clearError(); if (trigger && trigger.isConnected) trigger.focus(); });
   dialog.addEventListener('input', clearError);
   document.addEventListener('click', function (event) {
+    const toggle = event.target.closest('#dbMenuBtn');
+    const menu = document.getElementById('dbMenu');
+    if (toggle && menu) {
+      menuTrigger = toggle;
+      if (menu.hidden) {
+        const db = current();
+        menu.querySelectorAll('[data-db-requires-open]').forEach(function (item) { item.hidden = !db; });
+        menu.hidden = false;
+        toggle.setAttribute('aria-expanded', 'true');
+        menu.querySelector('button:not([hidden])').focus();
+      } else closeMenu(true);
+      return;
+    }
+    if (menu && !menu.hidden && !menu.contains(event.target)) closeMenu(false);
     const button = event.target.closest('[data-db-action]');
-    if (button) select(button.dataset.dbAction, button);
+    if (button) { closeMenu(false); select(button.dataset.dbAction, button); }
   });
+  document.addEventListener('keydown', function (event) { if (event.key === 'Escape') closeMenu(true); });
   function update() {
     const db = current();
     if (main) {
-      root.querySelector('.app').hidden = !db;
-      gate.hidden = !!db;
-      const recovery = gate.querySelector('#databaseRecovery');
-      recovery.hidden = !blocked;
-      gate.querySelector('[data-db-action="create"]').classList.toggle('primary', !blocked);
-      gate.querySelector('#databaseMissingPath').textContent = last() ? last().path : '';
-      gate.querySelector('#databaseWelcomeTitle').textContent = blocked ? '找不到上次的数据库' : '打开任务数据库';
+      // No database: the task surfaces step aside and the canvas explains.
+      ['.phead', '#filterBar', '.quickadd', '.rows'].forEach(function (selector) {
+        const node = root.querySelector(selector); if (node) node.hidden = !db;
+      });
+      canvasState.hidden = !!db;
+      if (!db) {
+        const kind = blocked && last() ? 'blocked' : 'empty';
+        canvasState.querySelector('#dbStateTitle').textContent = kind === 'blocked' ? '找不到上次的数据库' : '还没有任务数据库';
+        canvasState.querySelector('#dbStateBody').textContent = kind === 'blocked'
+          ? '上次打开的数据库不在原位置。重新定位后继续，或者打开另一个。'
+          : '任务保存在你电脑上的一个文件里，由你保管。';
+        const path = canvasState.querySelector('#dbStatePath');
+        path.hidden = kind !== 'blocked';
+        path.textContent = kind === 'blocked' ? last().path : '';
+        canvasState.querySelector('#databaseGateError').hidden = true;
+        canvasState.querySelector('#dbStateActions').innerHTML = CANVAS_ACTIONS[kind].map(function (action) {
+          return '<button class="btn ' + action[2] + '" type="button" data-db-action="' + action[0] + '">' + action[1] + '</button>';
+        }).join('');
+      }
+      closeMenu(false);
+      root.querySelector('.sidebar').classList.toggle('no-database', !db);
     }
     document.querySelectorAll('[data-db-name]').forEach(function (node) { node.textContent = db ? db.name : '尚未打开数据库'; });
     document.querySelectorAll('[data-db-path]').forEach(function (node) { node.textContent = db ? db.path : '创建或打开数据库后显示位置'; });

@@ -17,7 +17,8 @@
          "model.rkt"
          "paths.rkt"
          "validation.rkt"
-         "version.rkt")
+         "version.rkt"
+         "planning-cli.rkt")
 
 (provide run-cli)
 
@@ -140,7 +141,7 @@
 ;; ---- arg parsing ----
 
 (define value-flags
-  '("--db" "--list" "--view" "--status" "--limit" "--due" "--time"
+  '("--db" "--selection" "--list" "--view" "--status" "--limit" "--due" "--time"
     "--notes" "--text" "--icon" "--color"))
 
 (struct cli-args (subcommand positionals flags) #:transparent)
@@ -326,7 +327,7 @@
          (for ([l (in-list lists)]) (displayln (list-row l))))])
   0)
 
-(define (cmd-add db a)
+(define (build-add db a #:v6? [v6? #f])
   (define flags (cli-args-flags a))
   (define text (validate-task-text! (join-positionals (cli-args-positionals a))))
   (define due (resolve-due! flags))
@@ -335,15 +336,12 @@
     (if (flag flags 'list)
         (resolve-list db (flag flags 'list))
         (let ([lists (db-lists db)])
-          (when (null? lists)
+          (when (and (null? lists) (not v6?))
             (raise-taskly 'not-found 3
                           "No lists exist yet. Create one with `taskly mklist` first."))
-          (car lists))))
-  (define new-id
-    (db-add-task!
-     db
-     (task-item 0
-                (todo-list-id list)
+          (and (pair? lists) (car lists)))))
+  (task-item 0
+                (if list (todo-list-id list) 0)
                 text
                 (car due)
                 time
@@ -354,8 +352,12 @@
                 0
                 '()
                 '()
-                #f)))
-  (define t (db-task-by-id db new-id))
+                #f))
+
+(define (cmd-add db a)
+  (emit-added (db-task-by-id db (db-add-task! db (build-add db a))) (cli-args-flags a)))
+
+(define (emit-added t flags)
   (cond
     [(flag flags 'json)
      (if (flag flags 'quiet)
@@ -365,11 +367,9 @@
     [else (displayln (task-row t))])
   0)
 
-(define (cmd-update db a)
+(define (build-update db a t #:v6? [v6? #f])
   (define flags (cli-args-flags a))
-  (define id (parse-id (cli-args-positionals a) "update"))
-  (define t (db-task-by-id db id))
-  (unless t (raise-taskly 'not-found 3 (format "Task not found: ~a" id)))
+  (define id (task-item-id t))
 
   (define text (task-item-text t))
   (when (flag flags 'text)
@@ -387,20 +387,33 @@
   (when (flag flags 'clear-due) (set! due-date #f))
   (set! due-time (parse-time-flag flags due-time))
   (when (flag flags 'clear-time) (set! due-time #f))
+  ;; V6 cannot retain a reminder when an existing deadline is cleared.
+  ;; A deliberately supplied new time without a deadline is rejected by
+  ;; save-detail; an unchanged dormant migrated time may be preserved.
+  (when (and v6? (task-item-due-date t) (not due-date)
+             (not (flag flags 'time)))
+    (set! due-time #f))
   (define notes (task-item-notes t))
   (when (flag flags 'notes) (set! notes (flag flags 'notes)))
   (when (flag flags 'clear-notes) (set! notes #f))
 
-  (db-update-task!
-   db
-   (task-item id list-id text due-date due-time
+  (task-item id list-id text due-date due-time
               (task-item-completed t) (task-item-created-at t) notes
               (task-item-list-name t)
               ;; CLI update has no flags for the v5 detail fields yet; the
               ;; stored values pass through untouched.
               (task-item-priority t) (task-item-tags t)
               (task-item-subtasks t) (task-item-url t)))
-  (define updated (db-task-by-id db id))
+
+(define (cmd-update db a)
+  (define id (parse-id (cli-args-positionals a) "update"))
+  (define t (db-task-by-id db id))
+  (unless t (raise-taskly 'not-found 3 (format "Task not found: ~a" id)))
+  (db-update-task! db (build-update db a t))
+  (emit-updated (db-task-by-id db id) (cli-args-flags a)))
+
+(define (emit-updated updated flags)
+  (define id (task-item-id updated))
   (cond
     [(flag flags 'json) (emit-json (task-json updated))]
     [(flag flags 'quiet) (displayln id)]
@@ -412,7 +425,9 @@
   (define id (parse-id (cli-args-positionals a) (if completed? "done" "undone")))
   (unless (db-set-completed! db id completed?)
     (raise-taskly 'not-found 3 (format "Task not found: ~a" id)))
-  (define t (db-task-by-id db id))
+  (emit-completion (db-task-by-id db id) flags id completed?))
+
+(define (emit-completion t flags id completed?)
   (cond
     [(and (flag flags 'json) (flag flags 'quiet))
      (emit-json (ok-json id "completed" (task-item-completed t)))]
@@ -426,13 +441,30 @@
 (define (cmd-rm db a)
   (define flags (cli-args-flags a))
   (define id (parse-id (cli-args-positionals a) "rm"))
-  (define deleted? (db-delete-task! db id))
+  (emit-removal (db-delete-task! db id) flags id))
+
+(define (emit-removal deleted? flags id)
   (if (flag flags 'json)
       (emit-json (ok-json id "deleted" deleted?))
       (if deleted?
           (displayln (format "Deleted task ~a" id))
           (displayln (format "Task ~a did not exist" id))))
   0)
+
+;; Only recognized V6 files (explicit or product-selected) use the new
+;; transition adapter. The established V5 parser/output remains unchanged.
+(define (cmd-v6-completion a completed? db-path)
+  (define flags (cli-args-flags a))
+  (define id (parse-id (cli-args-positionals a) (if completed? "done" "undone")))
+  (define t (offline-v6-transition! db-path
+                                    (if completed? 'complete 'reopen) id
+                                    (and completed? (local-date-string))))
+  (emit-completion t flags id completed?))
+
+(define (cmd-v6-rm a db-path)
+  (define flags (cli-args-flags a))
+  (define id (parse-id (cli-args-positionals a) "rm"))
+  (emit-removal (offline-v6-transition! db-path 'delete id) flags id))
 
 (define (cmd-search db a)
   (define flags (cli-args-flags a))
@@ -478,7 +510,9 @@
     (db-add-list! db name
                   (or (flag flags 'icon) default-list-icon)
                   (or color default-list-color)))
-  (define l (db-list-by-id db new-id))
+  (emit-project (db-list-by-id db new-id) flags))
+
+(define (emit-project l flags)
   (cond
     [(flag flags 'json)
      (if (flag flags 'quiet)
@@ -491,13 +525,35 @@
 (define (cmd-rmlist db a)
   (define flags (cli-args-flags a))
   (define id (parse-id (cli-args-positionals a) "rmlist"))
-  (define deleted? (db-delete-list! db id))
+  (emit-project-removal (db-delete-list! db id) flags id))
+
+(define (emit-project-removal deleted? flags id)
   (if (flag flags 'json)
       (emit-json (ok-json id "deleted" deleted?))
       (if deleted?
           (displayln (format "Deleted list ~a (and its tasks)" id))
           (displayln (format "List ~a did not exist" id))))
   0)
+
+;; Normalize an unsigned ARGB input for V6's signed 32-bit storage.
+;; Keep the existing V5 parse/output behavior untouched.
+(define (v6-project-color raw)
+  (define c (if raw (parse-color raw) default-list-color))
+  (unless (and (exact-integer? c) (<= -2147483648 c 4294967295))
+    (raise-taskly 'validation 2 "Expected a 32-bit ARGB color."))
+  (if (> c 2147483647) (- c 4294967296) c))
+
+(define (cmd-v6-mklist a db-path)
+  (define flags (cli-args-flags a))
+  (define name (validate-list-name! (join-positionals (cli-args-positionals a))))
+  (emit-project (offline-v6-project! db-path 'create name
+                                    (or (flag flags 'icon) default-list-icon)
+                                    (v6-project-color (flag flags 'color))) flags))
+
+(define (cmd-v6-rmlist a db-path)
+  (define flags (cli-args-flags a))
+  (define id (parse-id (cli-args-positionals a) "rmlist"))
+  (emit-project-removal (offline-v6-project! db-path 'delete id) flags id))
 
 ;; install-cli: a shell wrapper at ~/.local/bin/taskly. Under development the
 ;; CLI runs through the racket interpreter, so the wrapper execs the running
@@ -611,6 +667,9 @@
 ;; `Cannot open database: <path> (<detail>)` — CLI-SPEC pins the prefix.
 (define (open-cli-database flags)
   (define override (flag flags 'db))
+  (when (and (not override) (product-planning-selection-present?))
+    (raise-taskly 'database 4
+                  "Planning selection exists; use an explicit --db PATH or planning --selection FILE."))
   (define resolved
     (or override
         (let ([config (read-config)])
@@ -625,40 +684,89 @@
 ;; Golden contract (db-unopenable): v1 `list --json` had already emitted
 ;; the empty array to stdout when the open failed, so the failure carries
 ;; a leading `[]` on stdout ahead of the exit-4 error JSON on stderr.
-(define (open-cli-database-for-list flags)
-  (with-handlers ([exn:fail:taskly?
-                   (lambda (e)
-                     (when (flag flags 'json) (displayln "[]"))
-                     (raise e))])
-    (open-cli-database flags)))
+(define (with-cli-db db proc)
+  (dynamic-wind void (lambda () (proc db)) (lambda () (close-taskly-db db))))
+
+(define (with-cli-read-database flags proc
+                                  #:selected-v6 [selected-v6 #f]
+                                  #:list? [list? #f])
+  (define raw (or (flag flags 'db) selected-v6))
+  (define (on-open-error e)
+    (when (and list? (flag flags 'json)) (displayln "[]"))
+    (raise e))
+  (if (explicit-v6-file? raw)
+      (with-offline-v6-projection raw proc on-open-error)
+      (with-cli-db
+       (with-handlers ([exn:fail:taskly? on-open-error])
+         (open-cli-database flags))
+       proc)))
 
 (define (dispatch a)
   (define sub (cli-args-subcommand a))
   (define flags (cli-args-flags a))
+  ;; Resolve the canonical product selection exactly once per legacy
+  ;; database command. Explicit --db and --selection always take precedence.
+  (define selected-v6
+    (with-handlers ([exn:fail:taskly?
+                     (lambda (e)
+                       (when (and (member sub '("list" "ls")) (flag flags 'json))
+                         (displayln "[]"))
+                       (raise e))])
+      (and (not (flag flags 'db))
+           (not (flag flags 'selection))
+           (member sub '("list" "ls" "lists" "add" "update" "done" "undone"
+                         "rm" "search" "mklist" "rmlist"))
+           (product-selected-v6-path))))
+  (define database-path (or (flag flags 'db) selected-v6))
+  (define v6? (and database-path (explicit-v6-file? database-path)))
+  (when (and (flag flags 'selection) (not (equal? sub "planning")))
+    (raise-taskly 'validation 2 "--selection is only supported by planning commands."))
   (cond
     [(or (not sub) (equal? sub "help") (equal? sub "--help") (equal? sub "-h"))
      (display help-text)
      0]
     [(member sub '("list" "ls"))
-     (cmd-list (open-cli-database-for-list flags) a)]
+     (with-cli-read-database flags (lambda (db) (cmd-list db a))
+                             #:selected-v6 selected-v6 #:list? #t)]
     [(equal? sub "lists")
-     (cmd-lists (open-cli-database flags) a)]
+     (with-cli-read-database flags (lambda (db) (cmd-lists db a))
+                             #:selected-v6 selected-v6)]
     [(equal? sub "add")
-     (cmd-add (open-cli-database flags) a)]
+     (if v6?
+         (emit-added (offline-v6-edit! database-path #f
+                      (lambda (db old) (build-add db a #:v6? #t))) flags)
+         (with-cli-db (open-cli-database flags) (lambda (db) (cmd-add db a))))]
     [(equal? sub "update")
-     (cmd-update (open-cli-database flags) a)]
+     (if v6?
+         (emit-updated (offline-v6-edit! database-path
+                        (parse-id (cli-args-positionals a) "update")
+                        (lambda (db old) (build-update db a old #:v6? #t))) flags)
+         (with-cli-db (open-cli-database flags) (lambda (db) (cmd-update db a))))]
     [(equal? sub "done")
-     (cmd-set-completed (open-cli-database flags) a #t)]
+     (if v6?
+         (cmd-v6-completion a #t database-path)
+         (with-cli-db (open-cli-database flags) (lambda (db) (cmd-set-completed db a #t))))]
     [(equal? sub "undone")
-     (cmd-set-completed (open-cli-database flags) a #f)]
+     (if v6?
+         (cmd-v6-completion a #f database-path)
+         (with-cli-db (open-cli-database flags) (lambda (db) (cmd-set-completed db a #f))))]
     [(equal? sub "rm")
-     (cmd-rm (open-cli-database flags) a)]
+     (if v6?
+         (cmd-v6-rm a database-path)
+         (with-cli-db (open-cli-database flags) (lambda (db) (cmd-rm db a))))]
     [(equal? sub "search")
-     (cmd-search (open-cli-database flags) a)]
+     (with-cli-read-database flags (lambda (db) (cmd-search db a))
+                             #:selected-v6 selected-v6)]
     [(equal? sub "mklist")
-     (cmd-mklist (open-cli-database flags) a)]
+     (if v6?
+         (cmd-v6-mklist a database-path)
+         (with-cli-db (open-cli-database flags) (lambda (db) (cmd-mklist db a))))]
     [(equal? sub "rmlist")
-     (cmd-rmlist (open-cli-database flags) a)]
+     (if v6?
+         (cmd-v6-rmlist a database-path)
+         (with-cli-db (open-cli-database flags) (lambda (db) (cmd-rmlist db a))))]
+    [(equal? sub "planning")
+     (run-planning-cli (cli-args-positionals a) flags)]
     [(equal? sub "version") (cmd-version a)]
     [(equal? sub "check-update") (cmd-check-update a)]
     [(equal? sub "install-cli") (cmd-install-cli)]

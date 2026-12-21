@@ -28,10 +28,10 @@ if [[ -n "$TAG" ]]; then
     fail "tag '$TAG' is lightweight — release tags must be annotated (git tag -a)"
 fi
 
-# The Rivet app manifest carries the product version on this tree.
-RIVET_RKTD_VERSION="$(grep -o '"[0-9]*\.[0-9]*\.[0-9]*"' "$ROOT/rivet.rktd" | head -n1 | tr -d '"')"
-[[ "$RIVET_RKTD_VERSION" == "$VERSION" ]] || \
-  fail "rivet.rktd version '$RIVET_RKTD_VERSION' does not match VERSION '$VERSION'"
+# The product manifest carries the product version on this tree.
+PRODUCT_RKTD_VERSION="$(grep -o '"[0-9]*\.[0-9]*\.[0-9]*"' "$ROOT/product.rktd" | head -n1 | tr -d '"')"
+[[ "$PRODUCT_RKTD_VERSION" == "$VERSION" ]] || \
+  fail "product.rktd version '$PRODUCT_RKTD_VERSION' does not match VERSION '$VERSION'"
 
 # The release identity lives in the leaf version module (updater.rkt and
 # the CLI both consume it from there).
@@ -51,10 +51,10 @@ grep -qF "## [$VERSION]" "$ROOT/CHANGELOG.md" || \
 
 # The app manifest build number travels in the update manifest beside the
 # version; a stale build silently weakens version ordering.
-RIVET_RKTD_BUILD="$(sed -nE 's/.*\(build \. ([0-9]+)\).*/\1/p' "$ROOT/rivet.rktd" | head -n1)"
+PRODUCT_RKTD_BUILD="$(sed -nE 's/.*\(build \. ([0-9]+)\).*/\1/p' "$ROOT/product.rktd" | head -n1)"
 APP_BUILD="$(sed -nE 's/^\(define app-build ([0-9]+)\).*/\1/p' "$ROOT/racket/taskly/version.rkt" | head -n1)"
-[[ -n "$RIVET_RKTD_BUILD" && "$RIVET_RKTD_BUILD" == "$APP_BUILD" ]] || \
-  fail "rivet.rktd build '${RIVET_RKTD_BUILD:-missing}' does not match app-build '${APP_BUILD:-missing}'"
+[[ -n "$PRODUCT_RKTD_BUILD" && "$PRODUCT_RKTD_BUILD" == "$APP_BUILD" ]] || \
+  fail "product.rktd build '${PRODUCT_RKTD_BUILD:-missing}' does not match app-build '${APP_BUILD:-missing}'"
 
 # The web app package carries the same release identity (glaze build stamps
 # --version from it in CI; a drift would ship a mislabelled bundle).

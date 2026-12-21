@@ -1,11 +1,11 @@
 #lang racket/base
 
 ;; Release identity and platform mapping for Taskly, duplicated from
-;; rivet.rktd — the packaged app cannot read the project file at runtime.
+;; product.rktd — the packaged app cannot read the project file at runtime.
 ;; scripts/check-release-version.sh re-checks app-version against VERSION.
 ;;
 ;; This is a leaf module on purpose: the CLI's `version` command reports
-;; identity without loading the update machinery (crypto / rivet) that
+;; identity without loading the update machinery (signing / distribution) that
 ;; updater.rkt pulls in.
 
 (provide app-version
@@ -22,7 +22,7 @@
 (define app-channel 'stable)
 (define app-display-name "Taskly")
 
-;; rivet release tooling emits these exact symbols into update manifests
+;; Release tooling emits these exact symbols into update manifests
 (define (platform-symbol)
   (case (system-type 'os)
     [(macosx) 'macos]

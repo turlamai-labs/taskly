@@ -5,9 +5,7 @@
 #   scripts/update-keys.sh [private-key-path]
 #
 # Default private key location: ~/.taskly/update-signing-key.pem — OUTSIDE
-# the repository. `raco rivet update-keys` prints every embedding form:
-# the DER base64 for UPDATE_ED25519_PRIVATE_KEY and the SPKI hex/base64 for
-# the Racket verifier (the single trust root since the glaze rewrite, #141).
+# the repository. Generate an Ed25519 PEM using Glaze's signing helper.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,4 +16,4 @@ KEY_ID="$(sed -n 's/^(define update-key-id "\([^"]*\)".*/\1/p' "$ROOT/racket/tas
   exit 1
 }
 
-exec raco rivet update-keys --key "$KEY_PATH" --key-id "$KEY_ID"
+exec racket "$ROOT/scripts/generate-update-key.rkt" "$KEY_PATH" "$KEY_ID"

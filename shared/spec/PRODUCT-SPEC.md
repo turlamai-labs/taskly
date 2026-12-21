@@ -11,7 +11,7 @@
 Taskly — a focused personal task manager in the spirit of macOS Reminders,
 macOS Reminders neutral palette (DESIGN-TOKENS), bilingual zh/en (runtime
 switchable), light/dark. Desktop today; iOS/iPadOS/Android later. Single
-SQLite file the user can place in a cloud-synced folder; agent-facing CLI
+local SQLite file under user control; no concurrent live-file sync claim; agent-facing CLI
 with the semantics in CLI-SPEC (the CLI runs from source today — the
 release packages don't include a standalone CLI binary yet; see the
 README's honest gaps).
@@ -49,18 +49,16 @@ operations (exclusive create, verify, copy-migrate, backup JSON); hosts own
 pickers, dialogs, reveal and the gate presentation. Filename conventions and
 the backup format live in DATA-FORMAT (§7 keys, §9 backup).
 
-- **Startup gate.** With no database recorded in config (`last-db-path`
-  empty), the main window shows the welcome gate instead of the task UI:
-  wordmark, headline, one-line description and two actions — 创建数据库 /
-  Create Database, 打开已有数据库… / Open Existing Database… — plus the
-  principle line (no account, no cloud; the data's location and sync
-  belong to the user). Sidebar and task interactions stay inert until a
-  database is open (§3).
+- **Startup canvas state (#161).** With no database recorded in config
+  (`last-db-path` empty), the main shell remains mounted with an inert
+  sidebar navigation skeleton and a canvas containing a description and
+  actions to create or open a database. Task surfaces are hidden until
+  a database is open; Settings remains reachable.
 - **Recovery gate.** When the recorded database cannot be opened (missing,
   moved, unreadable, not a Taskly database), the gate shows the recovery
-  block: 找不到上次的数据库 / Can't find your last database, the recorded
-  path, an explanation, and two actions — 重新定位… / Relocate… and 重试 /
-  Retry. It **never** creates a replacement database automatically and
+  canvas state: 找不到上次的数据库 / Can't find your last database, the recorded
+  path, an explanation, and actions to relocate, retry or explicitly open
+  another existing database. It **never** creates a replacement database automatically and
   never silently switches databases. Relocate opens a file dialog for the
   original file; the host reopens only after the core verifies the picked
   file is a Taskly database. Retry re-attempts the recorded path (e.g.
@@ -71,6 +69,10 @@ the backup format live in DATA-FORMAT (§7 keys, §9 backup).
   target is rejected with an actionable error and nothing is written. On
   success the new empty database opens and is recorded as the last
   database. A failed create leaves the previous state untouched.
+- **Database disclosure.** When connected, the sidebar database name opens a
+  disclosure containing create, open, migrate and reveal. Escape closes it
+  and restores focus. Database dialogs use one location button showing the
+  selected path and opening the native picker.
 - **Open.** Platform file dialog (`*.db *.sqlite *.sqlite3`). Opening a
   verified database records it; a failure keeps the current database.
 - **Migrate (two-step, all-or-nothing).** Step 1 collects a target folder;
@@ -295,7 +297,7 @@ differ between platforms.
 | Backup restore confirm | valid backup file; active database | preview shows counts, then confirm | lists + tasks replaced in one transaction; refresh preserves the restored data |
 | Backup restore refused | invalid/oversized file, or active database changed since preview | attempt restore | nothing changes; actionable message |
 
-Coverage map (enforcement lives in the `acceptance.rktd` suites, run
+Coverage map (enforcement lives in the `taskly-acceptance.rktd` suites, run
 by `scripts/acceptance/run-suites.rkt`; this table is the pointer, not a
 second spec). Journey ids refer to the in-page harness
 (`apps/desktop/src/e2e.ts`) executed inside the real window by
@@ -321,7 +323,7 @@ second spec). Journey ids refer to the in-page harness
 | About + update check (#157) | web-ui-journeys j18 (identity + diagnostics, auto-check toggle, silent check skips when off, stamps once, 4-hour throttle, manual check bypasses it, outcome rendered with reason and next step) · `verify.rkt` open-url-refused (whitelist) · embedded-wire (`app_info`) | ✅ all platforms |
 
 Gaps are the acceptance queue: closing one means adding a requirement to
-`acceptance.rktd` — never softening existing ones.
+`taskly-acceptance.rktd` — never softening existing ones.
 
 Declared host exception (single web host, glaze rewrite #141): OS-native
 modal pickers (folder/file/save dialogs) cannot be clicked by a headless
@@ -479,3 +481,187 @@ language through the platform culture/locale formatter (zh-CN / en-US).
   DESC within the view for determinism.
 - GUI has no search field (CLI-only search): the app **adds** a search
   field (product decision, flagged as an intentional delta from 0.6.4).
+
+
+## 13. Planning-first product (#169)
+
+Since the 2026-12-21 cutover this section is the product behavior of the packaged desktop entry; the v5 storage remains as the migration source, the explicit legacy ownership and the CLI contract. The interactive review surface is `design/prototype/planning.html`; the v5 verifier journeys stay required as long as the legacy store is reachable.
+
+- Inbox is a capture state, not a mandatory user-created list. Global quick add defaults to Inbox; a selected project captures into that project as Anytime, Today captures with local today's start date. Someday explicitly defers execution and cannot hold a deadline or active recurrence until rescheduled. Upcoming is a chronological view of future starts/deadlines. Anytime contains actionable unscheduled tasks. Logbook contains completed occurrences with completion dates. Search includes completed items; a task may appear in multiple smart views, never twice in one view.
+- Start date answers when work becomes actionable; deadline answers when it must finish. Today includes actionable started tasks and due/overdue deadlines; a future start alone must not mark a task overdue. A deadline before start is invalid. Inbox and Someday cannot carry a deadline or recurrence before triage/rescheduling. Dates are local civil days. Optional fields stay hidden until needed. Quick add must not pretend to parse new date syntax before the shared parser supports it.
+- Areas organize projects, projects organize tasks. Existing lists migrate to projects without loss of IDs, name, icon or color. A task may have no project; tags remain orthogonal. Do not require hierarchical organization to capture a task. Project rename and area reassignment preserve IDs; duplicate names in the same area are rejected. Removing a project requires explicit confirmation and detaches its tasks without deleting them or altering dates/completion. Manual reorder operates only on the visible unfinished group, preserving unrelated task positions; priority sorting is a presentation choice. Quick schedule actions modify the detail draft only until Save.
+- Recurrence is a separate rule, initially daily/weekly/monthly on scheduled civil dates; completion retains a logbook occurrence and creates exactly one next occurrence in a transaction. Skip missed dates to the next future start. Monthly clamps to the valid calendar day and retains the original anchor across short months. Deadline offset follows the occurrence; reopening a completed recurring occurrence needs an explicit transactional decision rather than silently duplicating its successor. Prototype blocks reopening such an occurrence. Reminder delivery, custom intervals, end rules, and platform notification permissions require further contract and tests.
+- Apple compact-width navigation uses Inbox/Today/Upcoming/Browse, with projects, remaining smart views and settings available in Browse; regular-width iPad and Mac use a sidebar. Native layout follows size class, Dynamic Type and platform conventions; Glaze shares the same semantic behavior. Both use existing color tokens and progressive disclosure, accessible focus, and visible errors. Prototype detail uses explicit Save/Cancel for the planning draft; product implementation must reconcile this with existing per-field autosave before changing current behavior.
+- Migration gate: no destructive conversion of v5 due_date into a deadline/start without an approved compatibility mapping; add schema migration, backup version handling and cross-host tests before shipping. Preserve CLI old meanings and existing backup import. No raw WAL synchronization; multi-device sync is a separate design. No new mobile platform claim until device and store acceptance.
+
+Acceptance design cases: capture without classification; triage into a project; today/start vs deadline; overdue across midnight; deferred task rescheduled; future grouping; completed logbook; recurring completion exactly once; monthly boundary/leap-year and original anchor; delete/undo; cancel draft and validation error; light/dark, compact/regular layouts, keyboard/touch/VoiceOver, offline restart; v5 fixture upgrade and old backup import. Prototype fixture evidence is not runtime evidence.
+
+### Daily planning and review
+
+Today is the primary execution view. Explicit optional daily focus (zero to three eligible tasks) is separate from priority, scheduling and deadlines. Overdue obligations remain visible first; focus choices do not hide other tasks. Completed focus choices count toward that day's selection until removed; a new local day starts with no inherited selections. Review reports actual completions on the selected local day, remaining Today tasks and unprocessed Inbox; it never silently reschedules, marks complete or creates tasks. No streaks, scores or guilt-inducing prompts. The prototype supports reviewing task detail directly. Progress is actual completion count, not a percentage with a moving denominator.
+
+### Product scope and external trust boundaries
+
+Human-first, calm personal planning is the primary loop; no team chat, enterprise approval engine or compulsory chatbot. Local data remains usable without an account or network. Synchronization is a separate implementation gate: stable cross-device identities, per-operation idempotency, conflict detection/explicit resolution, deletion tombstones, encryption and recovery, offline edits and visible last successful sync. Never sync a live SQLite WAL database as the mechanism. No sync controls may report success before a real service exists. Agent integration is opt-in, scoped to a chosen database/project, uses the same validated commands as human clients, and records origin, idempotency key and audit history. Destructive/bulk actions need explicit authorization; externally generated text is not authority. Agent status must be grounded in actual execution evidence, not inferred from a task checkbox. No remote execution or AI credentials in this prototype. Both tracks need their own acceptance before public claims.
+
+
+Implementation checkpoint: the Racket host-neutral planning module is now
+introduced with pure validation, civil-date view membership, recurrence,
+focus selection and legacy projection tests. No persistent schema, public
+RPC, UI integration or release behavior changes in this slice. DATA-FORMAT
+§10 records the proposed non-destructive migration mapping.
+
+### Quick-capture popup candidate behavior
+
+The existing popup keeps its layout and owns no database lifecycle. Read the
+host owner first; only an explicit legacy response uses the legacy store.
+For an exclusive planning owner, read the already-bound generation without
+activating or creating a database and use the bound quick-capture method.
+Missing or invalid binding disables capture; there is no legacy fallback.
+An in-flight save blocks another Enter or Escape. Preserve the input on a
+failed save or a null legacy result. After an acknowledged commit, clear
+and lock the input before attempting to close; if closure fails, subsequent
+Enter or Escape retries closure only, not the write. This protects against
+repeated local submission and acknowledged-commit/close failure, not an
+ambiguous transport failure after a database commit. Do not automatically
+replay a write. Native popup acceptance and visual review remain required
+before production planning boot is enabled.
+
+### Planning workspace invalidation candidate
+
+The existing candidate workspace observes the host's path-free changed event
+through the existing native/HTTP bridge. Subscribe before the initial read;
+coalesce bursts and keep one pending invalidation while a refresh or user
+operation is running, a dialog is open, or the page is hidden. Resume after
+the operation finishes, the dialog closes, or the page becomes visible.
+Visibility also requests a fresh read. A refresh uses the existing view,
+search and immutable database generation, never an implicit rebind. It
+updates the task projection, not the contents of an open detail/project
+editor. A failed read displays the existing error and is not automatically
+retried without a new invalidation. Disposed callbacks do not initiate new
+reads; a read already in flight is not cancelled. This is local workspace
+invalidation, not multi-writer conflict detection or cross-device sync.
+No layout or production boot change; native-window and visual qualification
+remain required.
+
+### Exclusive planning cross-window acceptance
+
+In addition to the unchanged legacy verifier and candidate workspace
+journeys, the acceptance manifest runs a separate real-window process
+with an isolated temporary home, prepared V6 database, persistent choice,
+explicit local lease root and trusted exclusive planning worker. The
+existing HTTP Glaze acceptance carrier and host-gated DOM harness exercise
+Inbox creation, independent backend mutation and workspace refresh,
+opening an editor, actual host quick-capture popup, repeated Enter,
+preservation of an unsaved title while capture commits, explicit cancel
+and subsequent refresh. Verify exactly one captured task in the bound
+database, no persisted draft and no implicit V5 database. Require fresh
+workspace and popup screenshots and successful closure. The popup test
+does not automate a real OS hotkey or exercise GLZ1 native transport;
+those and visual comparison remain separate qualification gates. A
+normal production page cannot enable the test using a URL alone.
+
+### Integrated candidate database recovery
+
+Reuse #186's existing database-management and preferences prototype on the
+qualified exclusive worker, without its superseded capture or refresh
+implementation. The planning page explicitly reads the immutable owner;
+exclusive startup invokes validated activation, while only the explicit
+legacy development candidate may use its existing status restore. Fresh,
+legacy-present/missing/invalid, missing selection and failed validation
+show contextual recovery actions before any task controls. Malformed
+selection and unavailable discovery offer retry only; no raw backend
+error/path on the startup canvas. Creation, recovery and upgrade prepare
+independent files, never select implicitly. Native file management checks
+the observed generation; a successful explicit selection requires a full
+document restart, and the previous workspace cannot be resumed if that
+restart fails. Settings remain available while unbound; language and theme
+reuse the shared preferences RPCs. Refresh defers while either modal is open.
+The normal production startup remains legacy; family visual qualification
+and additional first-run/recovery real-window journeys remain required.
+
+### Exclusive recovery real-window qualification
+
+The additional required recovery-window suite starts with malformed saved
+selection in an isolated home. The visible canvas offers retry only, and
+the verifier checks metadata bytes before simulating external repair.
+Fresh startup permits a cancelled picker and creation of an empty V6
+file without binding; explicit Open requires document reload. Exercise
+Inbox capture, snapshot export, existing-target refusal, recovery to a
+new file, V5 upgrade to a separate V6 copy, and a second explicit Open.
+Verify both source files remain byte-identical, prepared files pass
+SQLite schema/integrity checks, selection does not change during copy,
+the restored snapshot lacks a later task, and a stale generation cannot
+write. This suite retains the explicit recovery test query across reload
+only to coordinate phases through the existing host-gated reports; normal
+pages remain inert. Native picker results are staged via the existing
+test seam, not actual OS dialog automation. HTTP carrier and visual
+qualification limitations remain as above.
+
+### Product startup separation (release candidate)
+
+The trusted desktop host can start an exclusive product worker using fixed
+application-home planning-selection.json and planning-locks paths. This
+does not enable the acceptance gate. Environment path overrides and
+TASKLY_E2E cannot change the product binding or enable test filesystem
+operations, reports or staged picker responses. Product file operations
+retain the existing generation-bound native picker contract. The normal
+page asks for the immutable owner before starting any task-store logic;
+only explicit legacy ownership permits the legacy store. A failed owner
+read shows the existing recovery canvas. This slice establishes the
+product entry but does not yet change the packaged entry's default owner.
+The CLI shared default lease path, ordinary native-carrier verification,
+settings/reminder delivery and release checks remain cutover gates.
+
+### Product reminder delivery candidate
+
+The product host owns one reminder timer (60 seconds, plus activation
+and selection wakeups), independent of the number or visibility of windows.
+Use the bound generation and existing core decision/acknowledgement
+methods. The first successful poll per generation is a startup poll.
+Acknowledge attempted before calling the pinned Glaze notify! API, then
+delivered (native mechanism ran, not proof of display) or failed.
+Refused/stale acknowledgements prevent further sends from that batch;
+never replay an emitted token. A notification failure disables delivery
+for the process and records failure for the rest of the already-emitted
+batch where possible. No OS call blocks the database worker. A handoff
+already in progress can finish during a database switch; its stale
+acknowledgement cannot affect the new session. Product page reminder
+poll/ack requests are refused; the host is the only poller. Teardown
+stops the timer and bounds waiting for OS delivery. Injected handoff
+tests qualify logic, not permission, actual OS display, sleep or exit
+delivery.
+
+### Product entry (cutover, 2026-12-21)
+
+The packaged entry (`backend/main.rkt` `module+ main`) starts the
+exclusive product worker described under "Product startup separation".
+A fresh profile shows the first-run canvas (create a database, or open an
+existing one); a profile that still holds a V5 database is offered the
+non-destructive upgrade copy and keeps the original file; a malformed or
+missing selection offers retry only. Nothing is created, selected or
+upgraded without an explicit action, and an explicit selection restarts
+the document. The legacy store stays reachable only through explicit
+legacy ownership — the V5 verifier journeys, the CLI with an explicit
+`--db`, and the V5 upgrade source — never through the packaged entry.
+
+### V6 desktop behavior preferences
+
+The existing planning settings modal exposes shared close-to-tray
+preference, native login launch (only installed builds can change it),
+and global capture accelerator. Shortcut recording is scoped to its
+focused button; Escape, focus loss, or closing the dialog cancels.
+Tab and Shift+Tab cancel recording without preventing normal focus
+traversal. Escape during recording does not close the dialog.
+Require Ctrl/Alt/Cmd, ignore composition and bare modifiers, use the
+existing host parser/registration route. Register before persisting the
+canonical accelerator; report rejection without changing the recorded
+setting. If persistence fails, attempt to restore the last confirmed
+accelerator and report uncertainty if restoration fails. The host
+serializes replacements, validates/acquires before releasing the old
+working shortcut, and treats a same-key registration as idempotent.
+Closing a product main window without a live tray quits rather than
+leaving an unreachable background process. Recovery and native
+acceptance exercise preference persistence, cancellation and invalid
+shortcut preservation; installed login launch and OS hotkey delivery
+remain manual/packaged qualification gates.

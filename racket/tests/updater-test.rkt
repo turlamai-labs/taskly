@@ -10,13 +10,13 @@
 ;; inject the already-verified manifest through the managed updater's
 ;; test-support parameter.)
 
-(require crypto
-         crypto/all
+(require (only-in file/sha1 hex-string->bytes)
+         (only-in glaze/managed-update read-ed25519-private-key bytes->ed25519-public-key)
          rackunit
          ;; Whitelist instead of the full module: updater.rkt re-exports the
          ;; taskly release-target vocabulary, which rivet also centralizes;
          ;; the explicit list makes the dependency visible.
-         (only-in rivet/distribution
+         (only-in glaze/managed-update
                   write-signed-manifest
                   verify-signed-manifest
                   update-manifest
@@ -33,7 +33,7 @@
          ;; The managed updater exposes its transport parameters only to
          ;; tests: this suite checks signed selection without an HTTPS
          ;; server, then runs the real download worker against loopback.
-         (submod (lib "rivet/distribution/managed-updater.rkt") test-support)
+         (submod (lib "glaze/managed-update/managed-updater.rkt") test-support)
          racket/file
          racket/list
          racket/path
@@ -42,7 +42,7 @@
          "../taskly/paths.rkt"
          "../taskly/updater.rkt")
 
-(use-all-factories!)
+
 
 ;; Poll until the predicate holds or the timeout lapses (rackunit fails).
 (define (wait-until ready? who [timeout-ms 10000])
@@ -71,14 +71,14 @@
 (define (test-artifact url installer [size 10])
   (update-artifact (platform-symbol) (architecture-symbol)
                    url (make-string 64 #\a) size installer '()
-                   ;; rivet #271: component #f = the plain whole-app artifact.
+                   ;; Schema-1 compatibility: component #f = the plain whole-app artifact.
                    #f))
 
 (define (test-manifest version artifacts)
   (update-manifest app-identifier version 7 'stable
                    "2026-10-09T00:00:00Z" "0.0.0" #f #t 100 artifacts))
 
-(test-case "platform symbols match rivet release manifests"
+(test-case "platform symbols match compatible schema-1 release manifests"
   (case (system-type 'os)
     [(macosx) (check-equal? (platform-symbol) 'macos)]
     [(windows) (check-equal? (platform-symbol) 'windows)]
@@ -194,13 +194,13 @@
 
 (test-case "signed manifest verifies and selects updates"
   ;; throwaway keypair: same DER formats the release pipeline uses
-  (define priv (generate-private-key 'eddsa '((curve ed25519))))
-  (define priv-der (pk-key->datum priv 'OneAsymmetricKey))
+  (define priv-der (hex-string->bytes "302e020100300506032b6570042204209d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"))
   (define priv-path (make-temporary-file "taskly-test-key-~a.der"))
   (with-output-to-file priv-path
     #:exists 'truncate
     (lambda () (write-bytes priv-der)))
-  (define pub (datum->pk-key (pk-key->datum priv 'rkt-public) 'rkt-public))
+  (define priv (read-ed25519-private-key priv-path))
+  (define pub (bytes->ed25519-public-key (hex-string->bytes "302a300506032b6570032100d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")))
   (define artifact-file (make-temporary-file "taskly-artifact-~a.zip"))
   (call-with-output-file artifact-file
     #:exists 'truncate

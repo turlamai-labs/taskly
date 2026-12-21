@@ -1,9 +1,9 @@
-// Generated from rivet-schema.json by scripts/gen-rpc-types.py — do not edit.
+// Generated from glaze-schema.json by scripts/gen-rpc-types.py — do not edit.
 // Regenerate: pnpm gen:rpc (review the diff; the schema is the single source).
 
 import { apiPost } from './bridge';
 
-// ---- records (camelCase DTOs; field order on the wire is the schema's) ----
+// ---- records (camelCase DTOs from Glaze) ----
 
 export interface AppInfo {
   version: string;

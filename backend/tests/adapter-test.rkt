@@ -1,8 +1,7 @@
 #lang racket/base
 
 ;; Adapter contract test (#141): drive the glaze backend's JSON RPC
-;; surface headlessly — the same codec + in-process RVT1 transport the
-;; routes use, without a GUI. Runs on every machine (engine acceptance).
+;; surface headlessly — direct handler dispatch, without a GUI. Runs on every machine (engine acceptance).
 ;;
 ;; Isolation mirrors backend-wire-test.rkt: a throwaway taskly home, so
 ;; no test touches ~/.taskly or the network.
@@ -12,20 +11,21 @@
          racket/file
          racket/path
          racket/string
-         "../rvt1.rkt"
-         "../wire-codec.rkt"
+         "../business-api.rkt"
          (prefix-in engine: "../../racket/taskly/backend.rkt")
          "../../racket/taskly/paths.rkt")
 
 (define root (make-temporary-file "taskly-adapter-~a" 'directory))
 (current-taskly-home root)
+(start-business-worker!)
+(check-equal? (planning-candidate/json "owner-status" (hasheq)) (hasheq 'owner "legacy"))
+(check-exn exn:fail:glaze:bad-param?
+           (lambda () (planning-candidate/json "startup-activate" (hasheq))))
 
-(set-rvt1-call! rvt1-call)
-(start-rvt1!)
 
 ;; The adapter surface must equal the schema surface (the python gate
 ;; checks the glaze route list; this checks the codec's runtime table).
-(check-equal? (length (rpc-names)) 28 "28 RPCs in rivet-schema.json")
+(check-equal? (length (rpc-names)) 29 "29 RPCs in glaze-schema.json")
 
 ;; default_database resolves under the throwaway home.
 (define default-db (rpc/json "default_database" (hasheq)))

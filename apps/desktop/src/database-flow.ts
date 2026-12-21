@@ -4,7 +4,7 @@
 // startup gate, exclusive create, two-step migrate, no silent overwrite.
 import { t } from './i18n';
 import * as store from './store';
-import { announce, esc } from './shared';
+import { announce, esc, ICONS } from './shared';
 
 type Mode = 'create' | 'open' | 'migrate' | 'relocate';
 
@@ -14,6 +14,9 @@ let gateMode: 'gate' | 'recovery' = 'gate';
 let gateError = '';
 let chosenPath = '';
 let trigger: HTMLElement | null = null;
+let applying = false;
+let picking = false;
+let retrying = false;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -23,13 +26,13 @@ function fail(text: string): void {
   const err = $('databaseError');
   err.hidden = false;
   err.textContent = text;
-  $('databasePath').setAttribute('aria-invalid', 'true');
+  $('databaseChoose').setAttribute('aria-invalid', 'true');
 }
 function clearError(): void {
   const err = $('databaseError');
   err.hidden = true;
   err.textContent = '';
-  $('databasePath').removeAttribute('aria-invalid');
+  $('databaseChoose').removeAttribute('aria-invalid');
 }
 
 export function setGateMode(m: 'gate' | 'recovery', error = ''): void {
@@ -40,14 +43,20 @@ export function setGateMode(m: 'gate' | 'recovery', error = ''): void {
 
 export function refreshDatabaseUI(): void {
   const root = $('app');
-  const app = root.querySelector<HTMLElement>('.app');
+  if (store.dbOpen) { gateMode = 'gate'; gateError = ''; }
   const gate = $('databaseGate');
-  if (app) app.hidden = !store.dbOpen;
   gate.hidden = store.dbOpen;
-  const recovery = $('databaseRecovery');
-  recovery.hidden = gateMode !== 'recovery';
-  $('databaseMissingPath').textContent = store.settings.databasePath || t('dbMissingPathFallback');
-  $('databaseWelcomeTitle').textContent = gateMode === 'recovery' ? t('dbReconnectTitle') : t('dbGateTitle');
+  root.classList.toggle('no-database', !store.dbOpen);
+  $('dbMenuWrap').hidden = !store.dbOpen;
+  if (!store.dbOpen) closeMenu();
+  const recovery = gateMode === 'recovery';
+  $('databaseRecovery').hidden = !recovery;
+  $('databaseEmptyActions').hidden = recovery;
+  $('databaseMissingPath').hidden = !recovery;
+  $('databaseMissingPath').textContent = recovery ? store.settings.databasePath || t('dbMissingPathFallback') : '';
+  $('databaseWelcomeTitle').textContent = recovery ? t('dbRecoveryTitle') : t('dbGateTitle');
+  $('databaseStateBody').textContent = recovery ? t('dbRecoveryBody') : t('dbGateBody');
+  root.querySelectorAll<HTMLElement>('.sidebar .tiles, .sidebar .sect, .sidebar #lists, .sidebar #tags, .sidebar .database-identity, .pane .phead, .pane #filterBar, .pane .quickadd, .pane .rows, .pane .undo-banner, .pane .statusbar, .pane .dpop').forEach(n => { n.inert = !store.dbOpen; });
   const gateErr = $('databaseGateError');
   gateErr.hidden = !gateError;
   gateErr.textContent = gateError;
@@ -63,6 +72,7 @@ export function refreshDatabaseUI(): void {
 }
 
 export function openDbDialog(next: Mode, button?: HTMLElement | null): void {
+  if (dialog().open || applying || picking || retrying) return;
   trigger = button || (document.activeElement as HTMLElement | null);
   mode = next;
   confirmMigration = false;
@@ -70,19 +80,14 @@ export function openDbDialog(next: Mode, button?: HTMLElement | null): void {
   const titles: Record<Mode, string> = {
     create: t('dbCreateTitle'), open: t('dbOpenTitle'), migrate: t('dbMigrateTitle'), relocate: t('dbRelocateTitle'),
   };
-  const descs: Record<Mode, string> = {
-    create: t('dbCreateDesc'), open: t('dbOpenDesc'), migrate: t('dbMigrateDesc'), relocate: t('dbRelocateDesc'),
-  };
   $('databaseDialogTitle').textContent = titles[mode];
-  $('databaseDialogDescription').textContent = descs[mode];
+  const desc = $('databaseDialogDescription');
+  desc.textContent = mode === 'migrate' ? t('dbMigrateDesc') : '';
+  desc.hidden = mode !== 'migrate';
   $('databaseNameField').hidden = mode !== 'create';
   $<HTMLInputElement>('databaseName').value = t('dbNameDefault');
   $('databasePathLabel').textContent = mode === 'open' || mode === 'relocate' ? t('dbFileLabel') : t('dbFolderLabel');
-  const pathInput = $<HTMLInputElement>('databasePath');
-  pathInput.value = chosenPath;
-  pathInput.readOnly = true;
-  $('databaseChoose').textContent = mode === 'open' || mode === 'relocate' ? t('dbChooseBackup') : t('dbFolderChoose');
-  if (mode === 'open' || mode === 'relocate') $('databaseChoose').textContent = t('dbFileLabel') + '…';
+  renderLocation();
   $('databaseConfirm').hidden = true;
   $('databaseApply').textContent =
     mode === 'create' ? t('dbApplyCreate') : mode === 'migrate' ? t('dbApplyMigrate') : t('dbApplyOpen');
@@ -91,26 +96,60 @@ export function openDbDialog(next: Mode, button?: HTMLElement | null): void {
   (mode === 'create' ? $('databaseName') : $('databaseChoose')).focus();
 }
 
+function renderLocation(): void {
+  const text = $('databasePathText');
+  $('databasePickIcon').innerHTML = (mode === 'open' || mode === 'relocate' ? ICONS.file : ICONS.folder) ?? '';
+  $('databasePickChevron').innerHTML = ICONS.chevDown ?? '';
+  text.textContent = chosenPath || (mode === 'open' || mode === 'relocate' ? t('dbFileLabel') + '…' : t('dbFolderChoose'));
+  text.title = chosenPath;
+  $('databaseChoose').classList.toggle('is-set', !!chosenPath);
+}
+
+function closeMenu(restoreFocus = false): void {
+  if ($('dbMenu').hidden) return;
+  $('dbMenu').hidden = true;
+  $('dbMenuBtn').setAttribute('aria-expanded', 'false');
+  if (restoreFocus) $('dbMenuBtn').focus();
+}
+
 async function choose(): Promise<void> {
-  clearError();
-  const path = mode === 'open' || mode === 'relocate'
-    ? await store.host.pickFile(t('dbChooseBackup'), store.DB_FILTERS)
-    : await store.host.pickFolder(t('dbChooseFolder'));
-  if (path) {
-    chosenPath = path;
-    $<HTMLInputElement>('databasePath').value = path;
-  }
+  if (picking || applying) return;
+  picking = true;
+  try {
+    clearError();
+    const path = mode === 'open' || mode === 'relocate'
+      ? await store.host.pickFile(t('dbChooseBackup'), store.DB_FILTERS)
+      : await store.host.pickFolder(t('dbChooseFolder'));
+    if (path) {
+      chosenPath = path;
+      renderLocation();
+      $('databaseApply').focus();
+    }
+  } catch (error) { fail(error instanceof Error ? error.message : String(error)); }
+  finally { picking = false; }
 }
 
 async function apply(): Promise<void> {
+  if (applying || picking) return;
+  applying = true;
+  $<HTMLButtonElement>('databaseApply').disabled = true;
+  try { await applyOnce(); }
+  finally {
+    applying = false;
+    $<HTMLButtonElement>('databaseApply').disabled = false;
+  }
+}
+
+async function applyOnce(): Promise<void> {
   clearError();
   const name = ($('databaseName') as HTMLInputElement).value.trim();
-  if (!chosenPath) { fail(t('dbErrNoPath')); return; }
+  if (!chosenPath) { fail(t('dbErrNoPath')); $('databaseChoose').focus(); return; }
   if (mode === 'create') {
     if (!name || /[\\/:*?"<>|]/.test(name)) { fail(t('dbErrBadName')); $('databaseName').focus(); return; }
     try {
       await store.createDb(chosenPath, name);
     } catch (e) { fail(t('dbErrCreateFailed', e instanceof Error ? e.message : String(e))); return; }
+    trigger = null;
     dialog().close();
     announce(t('dbCreated', name));
     focusQuickAdd();
@@ -121,6 +160,7 @@ async function apply(): Promise<void> {
     try {
       await store.openDb(chosenPath);
     } catch (e) { fail(t('dbErrOpenFailed', e instanceof Error ? e.message : String(e))); return; }
+    trigger = null;
     dialog().close();
     announce(mode === 'relocate' ? t('dbRelocated') : t('statusDatabaseConnected'));
     focusQuickAdd();
@@ -162,25 +202,71 @@ export async function revealDatabase(): Promise<void> {
   if (!ok) announce(t('revealUnavailable', path));
 }
 
-export function initDatabaseFlow(): void {
-  document.addEventListener('click', (e) => {
-    const button = (e.target as HTMLElement).closest<HTMLElement>('[data-db-action]');
+export function initDatabaseFlow(beforeSwitch: () => Promise<boolean>): void {
+  document.addEventListener('click', async (e) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('#dbMenuBtn')) {
+      if (!store.dbOpen) return;
+      if (!$('dbMenu').hidden) closeMenu(true);
+      else {
+        $('dbMenu').hidden = false;
+        $('dbMenuBtn').setAttribute('aria-expanded', 'true');
+        $('dbMenu').querySelector<HTMLButtonElement>('button')?.focus();
+      }
+      return;
+    }
+    const fromMenu = !!target.closest('#dbMenu');
+    if (!fromMenu) closeMenu();
+    const button = target.closest<HTMLElement>('[data-db-action]');
     if (!button) return;
     const action = button.dataset.dbAction || '';
+    if (fromMenu) closeMenu(true);
     if (action === 'reveal') { void revealDatabase(); return; }
     if (action === 'retry') {
+      if (retrying || applying || picking || dialog().open) return;
+      retrying = true;
+      const controls = Array.from($('databaseRecovery').querySelectorAll<HTMLButtonElement>('button'));
+      controls.forEach(control => { control.disabled = true; });
       void store.openDb(store.settings.databasePath).then(() => {
         announce(t('statusDatabaseConnected'));
         focusQuickAdd();
-      }).catch((err) => setGateMode('recovery', err instanceof Error ? err.message : String(err)));
+      }).catch((err) => setGateMode('recovery', err instanceof Error ? err.message : String(err))).finally(() => {
+        retrying = false;
+        controls.forEach(control => { control.disabled = false; });
+      });
       return;
     }
     if (action === 'create' || action === 'open' || action === 'migrate' || action === 'relocate') {
-      openDbDialog(action, button);
+      if (!(await beforeSwitch())) return;
+      openDbDialog(action, fromMenu ? $('dbMenuBtn') : button);
     }
   });
+  document.addEventListener('keydown', (event) => {
+    if ($('dbMenu').hidden) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+      const items = Array.from($('dbMenu').querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+      if (!items.length || !$('dbMenuWrap').contains(document.activeElement)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const current = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 :
+        current < 0 ? (event.key === 'ArrowUp' ? items.length - 1 : 0) :
+        (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items[next]?.focus();
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu(true);
+    }
+  }, true);
+  document.addEventListener('focusin', event => {
+    if (event.target instanceof Node && !$('dbMenuWrap').contains(event.target)) closeMenu();
+  });
   $('databaseChoose').addEventListener('click', () => { void choose(); });
-  $('databaseCancel').addEventListener('click', () => dialog().close());
+  $('databaseCancel').addEventListener('click', () => { if (!applying && !picking) dialog().close(); });
+  dialog().addEventListener('cancel', event => { if (applying || picking) event.preventDefault(); });
   $('databaseApply').addEventListener('click', () => { void apply(); });
   dialog().addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && (event.target as HTMLElement).tagName === 'INPUT') {
@@ -191,7 +277,9 @@ export function initDatabaseFlow(): void {
   dialog().addEventListener('close', () => {
     clearError();
     $('databaseFields').hidden = false;
-    if (trigger && trigger.isConnected) trigger.focus();
+    const previous = trigger;
+    trigger = null;
+    if (previous && previous.isConnected && previous.getClientRects().length && !previous.closest('[inert]')) previous.focus();
   });
   store.onChange(refreshDatabaseUI);
   refreshDatabaseUI();

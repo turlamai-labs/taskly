@@ -18,13 +18,9 @@ concurrency:
 
 # Single source of truth for the dependency pins; every install step below
 # references these so a bump is one edit, not a grep-replace across jobs.
-# RIVET stays for the unchanged engine (contract tooling + tests + the signed
-# update feed); GLAZE is the UI/host framework (issue #141). Rivet's own
-# dependency, keel, resolves from the package catalog (keel main) through
-# `raco pkg install --auto` — the 2026-10 collision pin is gone (issue #129).
+# Glaze provides the host, RPC and signed update lifecycle.
 env:
-  RIVET_PIN: 0db8b76396f70dde6d0a9c7935a0bd91d8c066f3
-  GLAZE_PIN: f50e9fc133b1c4e08b56e5f9661e7d6672dbcfa6
+  GLAZE_PIN: 9b42a5880b28a8ff84d991fa7967d2d931f5b4e6
 jobs:
   contract:
     name: Contract preflight (i18n + release metadata + generated surfaces)
@@ -47,6 +43,8 @@ jobs:
         run: python3 scripts/check-update-feed-urls.py
       - name: Verify dependency pins stay aligned
         run: bash scripts/check-dependency-pins.sh
+      - name: Reject obsolete desktop framework dependencies
+        run: python3 scripts/check-desktop-framework.py
       # Generated surfaces are do-not-edit: regenerate and require a clean
       # diff, so a schema/i18n change can never ship a stale rpc.ts/i18n.ts.
       - name: Generated RPC types and web i18n are fresh
@@ -55,7 +53,7 @@ jobs:
           python3 scripts/gen-rpc-types.py
           python3 scripts/gen-web-i18n.py
           git diff --exit-code -- packages/core/src/rpc.ts apps/desktop/src/i18n.ts
-      - name: RPC surface gate (glaze routes == rivet schema)
+      - name: RPC surface gate (Glaze routes and generated client)
         run: python3 scripts/check-rpc-surface.py
 
   frontend:
@@ -69,6 +67,20 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Planning prototype rules
+        run: node --test design/prototype/planning-rules.test.cjs
+      - name: Planning workspace generation isolation
+        run: node --experimental-strip-types --test packages/core/tests/planning-generation.test.mjs
+      - name: Planning startup ownership contract
+        run: node --experimental-strip-types --test packages/core/tests/planning-startup.test.mjs
+      - name: Quick capture single submission contract
+        run: node --experimental-strip-types --test apps/desktop/tests/capture-flow.test.mjs
+      - name: Planning workspace refresh queue
+        run: node --experimental-strip-types --test apps/desktop/tests/planning-refresh.test.mjs
+      - name: Planning recovery presentation
+        run: node --experimental-strip-types --test apps/desktop/tests/planning-recovery.test.mjs
+      - name: Shared update check controller
+        run: node --experimental-strip-types --test apps/desktop/tests/update-check.test.mjs
       - name: Type-check
         run: pnpm check
       - name: Build frontend
@@ -86,12 +98,11 @@ jobs:
           distribution: full
           variant: CS
           version: '9.3'
-      - name: Install Rivet (catalog; pulls keel from the catalog)
+      - name: Install Glaze (shared update lifecycle)
         run: |
-          bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai/rivet.git#${{ env.RIVET_PIN }}'
-      - name: Schema baseline is compatible
-        run: raco rivet schema check rivet-schema.json --json
-        shell: bash
+          bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai/glaze.git#${{ env.GLAZE_PIN }}'
+      - name: Verify clean installed framework closure
+        run: python3 scripts/check-desktop-framework.py --installed
       - name: Core contract tests
         run: raco test racket/
       # Golden CLI suite: byte-identical stdout/stderr/exit codes
@@ -150,18 +161,26 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${{ runner.os }}" = "Windows" ]; then
-            racket scripts/ci/windows-raco-pkg.rkt install --auto --no-docs 'https://github.com/turlamai/rivet.git#${{ env.RIVET_PIN }}'
             racket scripts/ci/windows-raco-pkg.rkt install --auto --no-docs 'https://github.com/turlamai/glaze.git#${{ env.GLAZE_PIN }}'
-            racket scripts/ci/windows-raco-pkg.rkt install --auto --no-docs crypto
           else
-            bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai/rivet.git#${{ env.RIVET_PIN }}'
             bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai/glaze.git#${{ env.GLAZE_PIN }}'
-            bash scripts/install-racket-packages-with-retry.sh crypto
           fi
       - name: Compile adapter + thin host
         run: raco make backend/main.rkt
       - name: Adapter contract tests (28 RPC routes over the real engine)
         run: racket backend/tests/adapter-test.rkt
+      - name: Planning candidate host regression tests
+        run: racket backend/tests/planning-candidate-test.rkt
+      - name: Exclusive planning worker regression tests
+        run: racket backend/tests/planning-exclusive-worker-test.rkt
+      - name: Product planning startup isolation tests
+        run: raco test backend/tests/planning-product-worker-test.rkt
+      - name: Product reminder delivery tests
+        run: raco test backend/tests/planning-reminder-delivery-test.rkt
+      - name: Planning lease subprocess and session lifecycle tests
+        run: raco test racket/tests/planning-lease-test.rkt
+      - name: Verify clean installed framework closure
+        run: python3 scripts/check-desktop-framework.py --installed
       - name: Glaze schema baseline is compatible
         run: raco glaze schema check --json
 
@@ -262,9 +281,7 @@ jobs:
           version: '9.3'
       - name: Install glaze + engine deps
         run: |
-          bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai/rivet.git#${{ env.RIVET_PIN }}'
           bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai/glaze.git#${{ env.GLAZE_PIN }}'
-          bash scripts/install-racket-packages-with-retry.sh crypto
       - name: Package (Linux portable)
         run: |
           raco glaze build \

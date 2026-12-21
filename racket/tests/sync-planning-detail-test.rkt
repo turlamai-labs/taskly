@@ -1,0 +1,111 @@
+#lang racket/base
+(require rackunit racket/file racket/list
+         "../taskly/sync-planning.rkt" "../taskly/sync-directory.rkt"
+         "../taskly/planning.rkt" "../taskly/errors.rkt")
+(define w "00000000000000000000000000000001")
+(define a "00000000000000000000000000000002")
+(define b "00000000000000000000000000000003")
+(define root (make-temporary-file "taskly-sync-detail-~a" 'directory))
+(define exchange (build-path root "exchange"))
+(define pa (build-path root "a.sqlite"))
+(define pb (build-path root "b.sqlite"))
+(define inbox (task-plan 'inbox #f #f 'none #f))
+(define plan (hasheq 'schedule "dated" 'start "2026-12-15" 'deadline "2026-12-16"
+                     'recurrence "none" 'anchor 'null))
+(define draft
+  (hasheq 'project 'null 'title "Prepare release" 'notes "First line\n第二行"
+          'priority 3 'tags '("work" "发布")
+          'subtasks (list (hasheq 'text "Build" 'done #t) (hasheq 'text "Verify" 'done #f))
+          'url "https://example.com/release" 'dueTime "08:30" 'plan plan))
+(define (cmd path dev action . args)
+  (apply sync-planning-command! path w dev action args))
+(define (pub path dev) (sync-planning-directory-publish! path w dev exchange))
+(define (recv path dev) (sync-planning-directory-receive! path w dev exchange))
+(define (row path dev) (car (sync-planning-local-tasks path w dev)))
+(define (val path dev) (hash-ref (row path dev) 'value))
+(define (state path dev) (sync-planning-state path w dev))
+(define (out path dev) (sync-planning-outbox path w dev))
+(define (draft-of v)
+  (for/hasheq ([k (in-hash-keys draft)]) (values k (hash-ref v k))))
+(dynamic-wind
+ void
+ (lambda ()
+   (make-directory exchange)
+   (prepare-sync-directory! exchange w)
+   (create-sync-planning! pa w a)
+   (create-sync-planning! pb w b)
+   (define ia (cmd pa a 'create "Initial" inbox))
+   (cmd pa a 'save ia draft)
+   (check-equal? (draft-of (val pa a)) draft)
+   (define created (hash-ref (val pa a) 'createdAt))
+   (define queued (out pa a))
+   (cmd pa a 'save ia draft)
+   (check-equal? (out pa a) queued)
+   (check-equal? (pub pa a) 2)
+   (recv pb b)
+   (define ib (hash-ref (row pb b) 'localId))
+   (check-equal? (val pa a) (val pb b))
+   (check-equal? (out pb b) '())
+   ;; Update from the other device, preserving order, booleans and Unicode.
+   (define next
+     (hash-set (hash-set draft 'notes "Updated on phone")
+               'subtasks (list (hasheq 'text "Verify" 'done #t) (hasheq 'text "Build" 'done #t))))
+   (cmd pb b 'save ib next)
+   (pub pb b) (recv pa a)
+   (check-equal? (draft-of (val pa a)) next)
+   (check-equal? (hash-ref (val pa a) 'createdAt) created)
+   ;; Concurrent full-detail changes preserve both alternatives; resolve
+   ;; by explicitly choosing the observed remote head.
+   (cmd pa a 'save ia (hash-set next 'priority 1))
+   (cmd pb b 'save ib (hash-set next 'tags '("phone")))
+   (pub pa a) (pub pb b) (recv pa a) (recv pb b)
+   (define conflict (car (hash-ref (state pa a) 'tasks)))
+   (check-equal? (hash-ref conflict 'status) "conflict")
+   (check-equal? (hash-ref (val pa a) 'priority) 1)
+   (check-equal? (hash-ref (val pb b) 'tags) '("phone"))
+   (define heads (hash-ref conflict 'heads))
+   (define chosen (findf (lambda (op) (equal? (hash-ref (hash-ref op 'value) 'tags) '("phone"))) heads))
+   (sync-planning-resolve! pa w a (hash-ref conflict 'task)
+                           (map (lambda (op) (hash-ref op 'operation)) heads)
+                           (hash-ref chosen 'operation))
+   (pub pa a) (recv pb b)
+   (check-equal? (val pa a) (val pb b))
+   (define prior (state pa a))
+   (define prior-value (val pa a))
+   (define good (draft-of prior-value))
+   (for ([bad-draft (in-list
+                    (list (hash-set good 'priority 99)
+                          (hash-set good 'tags '(" "))
+                          (hash-set good 'subtasks (list (hasheq 'text "Check" 'done "yes")))
+                          (hash-set good 'url 42)
+                          (hash-set good 'dueTime "25:00")
+                          (hash-set good 'plan (hasheq 'schedule "inbox" 'start 'null 'deadline 'null 'recurrence "none" 'anchor 'null))
+                          (hash-set good 'project 1)
+                          (hash-set good 'completed #t)
+                          (hash-set good 'notes (make-string (* 1024 1024) #\x))))])
+     (check-exn exn:fail:taskly? (lambda () (cmd pa a 'save ia bad-draft))))
+   (check-equal? (state pa a) prior)
+   (check-equal? (val pa a) prior-value)
+   (check-equal? (out pa a) '())
+   ;; Malformed remote detail must not enter history even if its parent is
+   ;; unknown and would otherwise leave it pending.
+   (define current (car (hash-ref (car (hash-ref (state pa a) 'tasks)) 'heads)))
+   (define malformed
+     (hash-set (hash-set (hash-set (hash-set current 'device b)
+                                   'operation "ffffffffffffffffffffffffffffffff")
+                         'parents '("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"))
+               'value (hash-set prior-value 'subtasks (list (hasheq 'text "Check" 'done 1)))))
+   (check-exn exn:fail:taskly? (lambda () (sync-planning-import! pa w a (list malformed))))
+   (check-equal? (state pa a) prior)
+   ;; Clearing fields, including the deadline-associated reminder, syncs
+   ;; as a full revision rather than leaving stale values remotely.
+   (define cleared
+     (hasheq 'project 'null 'title "Prepare release" 'notes 'null 'priority 0
+             'tags '() 'subtasks '() 'url 'null 'dueTime 'null
+             'plan (hasheq 'schedule "inbox" 'start 'null 'deadline 'null 'recurrence "none" 'anchor 'null)))
+   (cmd pa a 'save ia cleared)
+   (pub pa a) (recv pb b)
+   (check-equal? (draft-of (val pb b)) cleared)
+   (check-equal? (state pa a) (state pb b))
+   (check-equal? (out pb b) '()))
+ (lambda () (delete-directory/files root)))

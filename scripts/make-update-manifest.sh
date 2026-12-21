@@ -14,10 +14,8 @@
 #   <key-path>  Ed25519 private key PEM (default: $UPDATE_KEY_PATH, then
 #               ~/.taskly/update-signing-key.pem)
 #
-# The signing, artifact hashing, manifest validation, and feed format live
-# in `raco rivet sign-manifest`; this wrapper owns only Taskly's artifact
-# matrix and release identity. The feed is the family format every
-# rivet/distribution client verifies, hosts included.
+# Glaze owns the compatible signed schema-1 feed. This wrapper owns only
+# Taskly's release identity and artifact matrix.
 set -euo pipefail
 
 TAG="${1:?usage: make-update-manifest.sh <tag> <dist-dir> [key-path]}"
@@ -34,8 +32,8 @@ VERSION="${TAG#v}"
   exit 1
 }
 
-APPLICATION_ID="$(sed -nE 's/.*\(identifier \. "([^"]+)"\).*/\1/p' "$ROOT/rivet.rktd" | head -n1)"
-BUILD="$(sed -nE 's/.*\(build \. ([0-9]+)\).*/\1/p' "$ROOT/rivet.rktd" | head -n1)"
+APPLICATION_ID="$(sed -nE 's/.*\(identifier \. "([^"]+)"\).*/\1/p' "$ROOT/product.rktd" | head -n1)"
+BUILD="$(sed -nE 's/.*\(build \. ([0-9]+)\).*/\1/p' "$ROOT/product.rktd" | head -n1)"
 KEY_ID="$(sed -n 's/^(define update-key-id "\([^"]*\)".*/\1/p' "$ROOT/racket/taskly/updater.rkt")"
 [[ -n "$APPLICATION_ID" && -n "$BUILD" && "$KEY_ID" =~ ^[A-Za-z0-9._-]+$ ]] || {
   echo "error: could not read the release identity or update-key-id" >&2
@@ -66,12 +64,12 @@ fi
   exit 1
 }
 
-# rivet's signer reads DER (OneAsymmetricKey); convert the PEM once here.
+# The schema-1 signer reads DER (OneAsymmetricKey); convert the PEM once here.
 KEY_DER="$(mktemp /tmp/taskly-key-XXXXXX.der)"
 trap 'rm -f "$KEY_DER"' EXIT
 "$OPENSSL_BIN" pkey -in "$KEY" -outform DER -out "$KEY_DER"
 
-raco rivet sign-manifest \
+racket scripts/sign-update-manifest.rkt \
   --application-id "$APPLICATION_ID" \
   --version "$VERSION" \
   --build "$BUILD" \

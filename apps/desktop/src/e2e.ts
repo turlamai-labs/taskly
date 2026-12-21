@@ -61,7 +61,7 @@ function assert(ok: boolean, msg: string): void { if (!ok) throw new Error(msg);
 async function stagePick(path: string): Promise<void> {
   await store.host.e2eFs('stage_pick', path);
   click(id('databaseChoose'));
-  await until(() => (id<HTMLInputElement>('databasePath')?.value || '') === path, 'staged pick ' + path);
+  await until(() => (id('databasePathText')?.textContent || '') === path, 'staged pick ' + path);
 }
 
 const row = (tid: number) => $('.row[data-id="' + tid + '"]');
@@ -142,14 +142,14 @@ export async function bootE2E(): Promise<void> {
     await until(() => !!$('.row.editing'), 'j02 editor open');
     setInput(id<HTMLInputElement>('etitle'), 'alpha renamed');
     key(id('etitle'), 'Enter');
-    await until(() => store.taskById(t1)?.text === 'alpha renamed', 'j02 Return commit');
+    await until(() => store.taskById(t1)?.text === 'alpha renamed' && !$('.row.editing'), 'j02 Return commit and editor closed');
     await store.refresh();
     assert(store.taskById(t1)?.text === 'alpha renamed', 'refresh lost the commit');
     // click-away commits the draft too (document pointerdown seam)
     openEdit(t1);
     await until(() => !!$('.row.editing'), 'j02 editor reopen');
     setInput(id<HTMLInputElement>('etitle'), 'alpha clicked');
-    document.querySelector('.sidebar')?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    document.querySelector('.pane')?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
     await until(() => !$('.row.editing'), 'j02 click-away closed editor');
     await until(() => store.taskById(t1)?.text === 'alpha clicked', 'j02 click-away commit');
     await store.refresh();
@@ -163,6 +163,13 @@ export async function bootE2E(): Promise<void> {
     assert(!!$('.enotes'), 'j03 enotes missing');
     setInput(id<HTMLInputElement>('etitle'), 'alpha saved');
     setInput($('.enotes') as HTMLTextAreaElement | null, 'note via save');
+    const composingInput = id<HTMLInputElement>('etitle')!;
+    composingInput.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+    await store.refresh();
+    assert(id('etitle') === composingInput && composingInput.isConnected, 'j03 refresh detached composing input');
+    composingInput.dispatchEvent(new Event('compositionend', { bubbles: true }));
+    assert(id<HTMLInputElement>('etitle')?.value === 'alpha saved', 'j03 refresh discarded title draft');
+    assert(($('.enotes') as HTMLTextAreaElement | null)?.value === 'note via save', 'j03 refresh discarded notes draft');
     click($('.row.editing [data-act="save"]'));
     await until(() => !$('.row.editing'), 'j03 Save closed editor');
     openEdit(t1);
@@ -177,11 +184,24 @@ export async function bootE2E(): Promise<void> {
     openEdit(t1);
     await until(() => !!$('.row.editing'), 'j04 editor open');
     setInput(id<HTMLInputElement>('etitle'), 'x'.repeat(1001));
+    const previousAnnouncement = live();
     click($('.row.editing [data-act="save"]'));
-    await until(() => live().length > 0, 'j04 failure announced');
+    await until(() => live().length > 0 && live() !== previousAnnouncement, 'j04 failure announced');
     assert($('.row.editing') != null, 'draft discarded on save failure');
     assert(id<HTMLInputElement>('etitle')?.value.length === 1001, 'draft fields lost');
     assert(store.taskById(t1)?.text === 'alpha saved', 'stored record mutated on failure');
+    const beforeView = store.state.view;
+    click($('[data-view="planned"]'));
+    await wait(250);
+    assert(store.state.view === beforeView, 'j04 failed draft allowed navigation');
+    assert(id<HTMLInputElement>('etitle')?.value.length === 1001, 'j04 navigation discarded draft');
+    click(id('dbMenuBtn'));
+    const switchAction = $('#dbMenu [data-db-action="open"]');
+    assert(!!switchAction, 'j04 missing database open action');
+    click(switchAction);
+    await wait(250);
+    assert(!id<HTMLDialogElement>('databaseDialog')?.open, 'j04 failed draft allowed database switch');
+    assert(id<HTMLInputElement>('etitle')?.value.length === 1001, 'j04 database action discarded draft');
     setInput(id<HTMLInputElement>('etitle'), 'alpha saved');
     key(id('etitle'), 'Escape');
     await until(() => !$('.row.editing'), 'j04 escape closed editor');
@@ -200,7 +220,10 @@ export async function bootE2E(): Promise<void> {
     openDetail(t1);
     await until(() => id('dpop')?.hidden === false, 'j06 detail open');
     change(id<HTMLTextAreaElement>('fNote'), 'detail note');
-    await until(() => store.taskById(t1)?.notes === 'detail note', 'j06 notes autosave');
+    // Two field edits before either RPC returns must compose, not overwrite.
+    change(id<HTMLInputElement>('fUrl'), 'https://example.org/task');
+    await until(() => store.taskById(t1)?.notes === 'detail note' &&
+      store.taskById(t1)?.url === 'https://example.org/task', 'j06 concurrent field autosaves');
     await store.refresh();
     assert(store.taskById(t1)?.notes === 'detail note', 'refresh lost autosave');
     closeDetail();
@@ -211,13 +234,24 @@ export async function bootE2E(): Promise<void> {
   });
 
   await run('j07-detail-persist-failure', async () => {
-    change(id<HTMLInputElement>('fDate'), 'garbage-date');
-    await until(() => live().length > 0, 'j07 anchored error announced');
+    change(id<HTMLInputElement>('fTitle'), 'x'.repeat(1001));
+    await until(() => id('detail-error-fTitle') != null, 'j07 visible field error');
+    assert(id('fTitle')?.getAttribute('aria-invalid') === 'true', 'j07 missing invalid state');
+    closeDetail();
+    assert(id('dpop')?.hidden === false, 'j07 rejected field lost on close');
+    assert((id('fTitle')?.getAttribute('aria-describedby') || '').includes('detail-error-fTitle'), 'j07 error not associated');
     assert(id('dpop')?.hidden === false, 'popover closed on persist failure');
     assert(!store.taskById(t1)?.dueDate, 'invalid date persisted');
     assert(id<HTMLTextAreaElement>('fNote')?.value === 'detail note', 'other field disturbed');
-    change(id<HTMLInputElement>('fDate'), '');
-    await until(() => live().length === 0 || !store.taskById(t1)?.dueDate, 'j07 date cleared');
+    assert(store.taskById(t1)?.text === 'alpha saved', 'j07 rejected title persisted');
+    change(id<HTMLInputElement>('fTitle'), 'alpha saved');
+    await until(() => id('detail-error-fTitle') == null && !id('fTitle')?.hasAttribute('aria-invalid'), 'j07 corrected field cleared error');
+    change(id<HTMLInputElement>('fTitle'), 'y'.repeat(1001));
+    await until(() => id('detail-error-fTitle') != null, 'j07 second rejection');
+    click($('#detail-error-fTitle [data-discard-field]'));
+    await until(() => id('detail-error-fTitle') == null, 'j07 discarded rejected field');
+    assert(id<HTMLInputElement>('fTitle')?.value === 'alpha saved', 'j07 discard did not restore saved title');
+    assert(store.taskById(t1)?.notes === 'detail note', 'j07 discard changed saved notes');
     closeDetail();
     await until(() => id('dpop')?.hidden === true, 'j07 detail closed');
   });
@@ -283,7 +317,13 @@ export async function bootE2E(): Promise<void> {
   await run('j12-database-switch', async () => {
     openDetail(t1);
     await until(() => id('dpop')?.hidden === false, 'j12 detail open');
-    await store.createDb(home + '/dbB', 'e2eB');
+    // Queue a database switch followed immediately by a write captured
+    // in A. Even if B reuses the task ID, the stale write must be rejected.
+    const switching = store.createDb(home + '/dbB', 'e2eB');
+    const stale = store.saveTaskText(t1, 'MUST-NOT-CROSS-DATABASE').then(() => false, () => true);
+    await switching;
+    assert(await stale, 'j12 stale write was not rejected');
+    assert(!store.snapshot.tasks.some(task => task.text === 'MUST-NOT-CROSS-DATABASE'), 'j12 cross-database write');
     await until(() => store.dbOpen, 'j12 switch opened B');
     assert(store.state.q === '' && store.state.listId === null, 'view state not cleared');
     assert(id('dpop')?.hidden === true, 'detail popover survived switch');
@@ -294,7 +334,13 @@ export async function bootE2E(): Promise<void> {
 
   await run('j13-gate-create-collision', async () => {
     await store.closeDb();
-    await until(() => id('databaseGate')?.hidden === false, 'j13 gate shown after close');
+    await until(() => id('databaseGate')?.hidden === false, 'j13 canvas shown after close');
+    assert(!$('.app')?.hidden, 'main shell hidden without database');
+    assert($('.sidebar')?.getBoundingClientRect().width !== 0, 'sidebar missing without database');
+    assert($('.phead')?.getBoundingClientRect().height === 0, 'task header visible without database');
+    assert(id('dbMenuWrap')?.hidden === true, 'database menu exposed without database');
+    assert($('.sidebar-settings')?.getClientRects().length !== 0, 'settings unavailable without database');
+    assert($('.sidebar .tiles')?.inert === true, 'database navigation not inert');
     openDbDialog('create');
     await wait(60);
     await stagePick(home + '/dbA');
@@ -314,10 +360,28 @@ export async function bootE2E(): Promise<void> {
     await until(() => store.dbOpen, 'j13 gate create opened');
     assert(store.snapshot.lists.length > 0, 'created database lacks default list');
     assert(id<HTMLDialogElement>('databaseDialog')?.open === false, 'create dialog stayed open');
+    await until(() => document.activeElement === id('quickAdd'), 'create focus returns to quick add');
     const reboot = await store.boot();
     assert(reboot.mode === 'ok', 'relaunch did not reopen the created database');
     await store.openDb(dbA);
     await until(() => !!store.taskById(t1), 'j13 back on A');
+    click(id('dbMenuBtn'));
+    assert(id('dbMenu')?.hidden === false, 'database menu did not open');
+    const menuItems = Array.from(id('dbMenu')!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+    assert(menuItems.length > 1, 'database menu missing actions');
+    assert(document.activeElement === menuItems[0], 'menu did not focus first action');
+    key(menuItems[0]!, 'End');
+    assert(document.activeElement === menuItems[menuItems.length - 1], 'End did not focus last action');
+    key(menuItems[menuItems.length - 1]!, 'ArrowDown');
+    assert(document.activeElement === menuItems[0], 'ArrowDown did not wrap');
+    key(menuItems[0]!, 'Escape');
+    assert(id('dbMenu')?.hidden === true, 'Escape did not close database menu');
+    assert(document.activeElement === id('dbMenuBtn'), 'database menu focus not restored');
+    click(id('dbMenuBtn'));
+    // Pointer dismissal is deterministic across native WebViews; focusin
+    // remains supported for actual keyboard navigation.
+    click(id('quickAdd'));
+    await until(() => id('dbMenu')?.hidden === true, 'menu closed after outside click');
   });
 
   await run('j14-recovery-missing-retry-relocate', async () => {
@@ -335,7 +399,8 @@ export async function bootE2E(): Promise<void> {
     refreshDatabaseUI();
     await wait(80);
     assert(boot1.mode === 'recovery', 'boot1 mode=' + boot1.mode + ' err=' + (boot1.mode === 'ok' ? '' : boot1.error));
-    assert(id('databaseRecovery')?.hidden === false, 'recovery block hidden');
+    assert(id('databaseRecovery')?.hidden === false, 'recovery actions hidden');
+    assert(id('databaseEmptyActions')?.hidden === true, 'create exposed in recovery state');
     assert((id('databaseMissingPath')?.textContent || '').includes('copy'), 'recorded path not shown');
     // retry after the recorded file is restored in place (source copy)
     await store.host.e2eFs('copy', dbA, copy);
@@ -343,6 +408,7 @@ export async function bootE2E(): Promise<void> {
     await until(() => store.dbOpen && !!store.taskById(t1), 'j14 retry reopened restored db');
     // relocate to the untouched source while the recorded path is missing
     await store.closeDb();
+    assert(id('databaseRecovery')?.hidden === true, 'stale recovery after successful retry and close');
     await wait(80);
     await store.host.e2eFs('unlink', copy);
     const boot2 = await store.boot();
@@ -356,7 +422,7 @@ export async function bootE2E(): Promise<void> {
     click(id('databaseApply'));
     await until(() => store.dbOpen, 'j14 relocate open', 6000).catch(() => undefined);
     assert(store.dbOpen, 'relocate did not open; err=' + (id('databaseError')?.textContent || '') +
-      ' path=' + (id<HTMLInputElement>('databasePath')?.value || '') +
+      ' path=' + (id('databasePathText')?.textContent || '') +
       ' dlgOpen=' + String(id<HTMLDialogElement>('databaseDialog')?.open));
     assert(!!store.taskById(t1), 'relocate lost tasks');
     assert(id<HTMLDialogElement>('databaseDialog')?.open === false, 'relocate dialog stayed open');

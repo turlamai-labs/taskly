@@ -7,7 +7,7 @@
          racket/file
          racket/path
          racket/string
-         rivet/backend
+         (only-in "../taskly/dto.rkt" record-ref)
          (submod "../taskly/backend.rkt" rpcs)
          "../taskly/config.rkt"
          "../taskly/errors.rkt"

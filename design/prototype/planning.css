@@ -1,0 +1,88 @@
+/* Isolated next-generation planning prototype; existing desktop CSS unchanged. */
+body.planning { display:block; padding:0; background:var(--bg); color:var(--ink); min-height:100dvh; font-size:15px; line-height:1.5; }
+.planning-shell { display:grid; grid-template-columns:minmax(216px,258px) minmax(0,1fr); min-height:100dvh; max-width:1440px; margin:auto; }
+.planning #nav { display:flex; flex-direction:column; padding:20px 14px; background:var(--sidebar); border-right:1px solid var(--divider); min-width:0; }
+.planning header,.planning footer { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.planning .nav-heading { padding:0 8px 16px; }
+.planning h1 { font-size:28px; line-height:1.3; font-weight:650; overflow-wrap:anywhere; }
+.planning h2 { font-size:19px; font-weight:600; }
+.planning button { min-height:44px; padding:8px 12px; border-radius:8px; color:var(--ink); }
+.planning button:hover { background:var(--hover); }
+.planning button:focus-visible,.planning input:focus-visible,.planning select:focus-visible,.planning textarea:focus-visible { outline:2px solid var(--today-ink); outline-offset:2px; }
+.planning .nav-button { width:100%; display:flex; gap:8px; align-items:center; justify-content:space-between; text-align:left; overflow-wrap:anywhere; }
+.planning .nav-button[aria-current="page"],.planning .compact-nav [aria-current="page"] { background:var(--sel); font-weight:600; }
+.planning .count,.planning small,.planning .meta-text,.planning #summary { color:var(--ink2); font-size:13px; }
+.planning .section-heading { margin:24px 8px 6px; color:var(--ink2); font-size:13px; font-weight:600; }
+.planning .area-name { font-weight:600; margin:12px 8px 0; color:var(--ink2); }
+.planning .project-link { padding-left:24px; }
+.planning .nav-foot { margin-top:auto; padding-top:20px; display:grid; gap:4px; }
+.planning .nav-foot small { padding:0 8px; }
+.planning .workspace { min-width:0; padding:32px clamp(16px,5vw,64px); display:flex; flex-direction:column; gap:16px; }
+.planning .workspace-head { align-items:flex-start; }
+.planning input:not([type=checkbox]),.planning select,.planning textarea { width:100%; min-width:0; padding:10px 12px; min-height:44px; border:1px solid var(--input-border); border-radius:8px; background:var(--bg); }
+.planning .quick-form { display:flex; gap:8px; }
+.planning .quick-form button,.planning .primary-action { background:var(--accent-text); color:var(--bg); font-weight:600; white-space:nowrap; }
+.planning .quick-form input { flex:1; }
+.planning #filter { display:flex; justify-content:flex-end; color:var(--ink2); font-size:13px; }
+.planning .task-section { margin-bottom:20px; }
+.planning .task-section h2 { font-size:13px; color:var(--ink2); margin-bottom:6px; }
+.planning .task-line { display:flex; align-items:flex-start; gap:4px; border-bottom:1px solid var(--divider); min-height:52px; }
+.planning .check-task { flex:none; width:44px; padding:12px; display:grid; place-items:center; }
+.planning .check-task span { display:grid; place-items:center; width:20px; height:20px; border:1.5px solid var(--ink3); border-radius:50%; color:var(--bg); }
+.planning .check-task[aria-checked=true] span { background:var(--success); border-color:var(--success); }
+.planning .task-open { flex:1; min-width:0; padding:12px 4px; text-align:left; overflow-wrap:anywhere; }
+.planning .task-open .meta-text { display:block; margin-top:3px; }
+.planning .done .task-name { text-decoration:line-through; color:var(--ink2); }
+.planning .overdue { color:var(--danger); }
+.planning #empty { padding:40px 12px; text-align:center; color:var(--ink2); }
+.planning .workspace-foot { margin-top:auto; color:var(--ink2); font-size:13px; min-height:44px; }
+.planning .compact-nav { display:none; }
+.planning dialog { width:min(500px,calc(100% - 24px)); max-height:calc(100dvh - 32px); margin:auto; padding:20px; background:var(--bg); color:var(--ink); border:1px solid var(--divider-strong); border-radius:12px; overflow:auto; }
+.planning dialog::backdrop { background:var(--scrim); }
+.planning dialog form,.planning #settingsDialog { display:grid; gap:12px; }
+.planning dialog:not([open]) { display:none; }
+.planning dialog label { display:grid; gap:4px; font-size:13px; color:var(--ink2); }
+.planning dialog footer { margin-top:8px; }
+.planning .date-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.planning dialog details { border-top:1px solid var(--divider); }
+.planning dialog summary { cursor:pointer; min-height:44px; padding:12px 0; }
+.planning dialog details label { margin-bottom:12px; }
+.planning #editError,.planning .destructive { color:var(--danger); }
+@media(max-width:700px) {
+ .planning-shell { display:flex; flex-direction:column; }
+ .planning #nav { display:none; }
+ .planning .workspace { flex:1; padding:20px 16px; }
+ .planning .compact-nav { display:flex; position:sticky; bottom:0; background:var(--sidebar); border-top:1px solid var(--divider); padding:4px 4px max(4px,env(safe-area-inset-bottom)); }
+ .planning .compact-nav button { flex:1; text-align:center; padding:8px 2px; font-size:13px; }
+ .planning dialog { width:100%; max-width:none; max-height:100dvh; margin:auto 0 0; border-radius:12px 12px 0 0; }
+ .planning .date-grid { grid-template-columns:1fr; }
+}
+
+.planning .header-actions,.planning .schedule-shortcuts,.planning .reorder {display:flex;gap:4px;flex-wrap:wrap;align-items:center;}
+.planning #filter {justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;}
+.planning #filter label {display:flex;align-items:center;gap:6px;}
+.planning #filter select {width:auto;min-height:36px;padding:6px 8px;}
+.planning .schedule-shortcuts button {border:1px solid var(--divider-strong);}
+.planning .reorder button {min-width:44px;padding:8px; text-align:center;}
+.planning #projectError {color:var(--danger);}
+@media(max-width:420px){.planning .reorder{flex-direction:column;gap:0;}.planning .header-actions{justify-content:flex-end;}}
+
+.planning #daily {border-bottom:1px solid var(--divider);padding:4px 0 12px;}
+.planning .daily-head {display:flex;justify-content:space-between;align-items:center;gap:8px;}
+.planning #dailyProgress,.planning #focusHint {font-size:13px;color:var(--ink2);}
+.planning .focus-toggle {flex:none;width:44px;text-align:center;font-size:22px;color:var(--ink2);}
+.planning .focus-toggle[aria-pressed=true] {color:var(--accent-text);}
+.planning #reviewBody section {padding:12px 0;border-bottom:1px solid var(--divider);}
+.planning #reviewBody h3 {font-size:14px;color:var(--ink2);}
+.planning .review-task {display:block;width:100%;overflow-wrap:anywhere;}
+
+/* Database management uses the existing modal and semantic tokens. */
+.planning #databaseDialog[open],.planning #databaseGate:not([hidden]),.planning #databasePreview:not([hidden]){display:grid;gap:12px;}
+.planning .database-actions{display:grid;gap:4px;}
+.planning .database-actions button{text-align:left;}
+.planning #databasePreview{border-top:1px solid var(--divider);padding-top:12px;}
+.planning #databaseOutcome{color:var(--ink2);overflow-wrap:anywhere;}
+.planning #databaseGate{padding:20px 0;justify-items:center;text-align:center;}
+.planning #databaseGate .header-actions{justify-content:center;flex-wrap:wrap;}
+
+.planning #databasePreview footer{flex-wrap:wrap;}

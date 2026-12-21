@@ -6,7 +6,10 @@
          taskly-home
          taskly-directory
          default-database-path
-         config-file-path)
+         config-file-path
+         product-planning-selection-file
+         product-planning-selection-present?
+         product-planning-lease-root)
 
 ;; #f means use the real process environment. Tests may parameterize this to a
 ;; temporary directory without mutating HOME/USERPROFILE.
@@ -30,3 +33,19 @@
 
 (define (config-file-path)
   (build-path (taskly-directory) "config.ini"))
+
+;; One canonical product coordination location for every participating
+;; desktop and CLI process under the same user application home.
+(define (product-planning-selection-file)
+  (build-path (path->complete-path (taskly-directory)) "planning-selection.json"))
+
+(define (product-planning-selection-present?)
+  (define path (product-planning-selection-file))
+  ;; Even damaged metadata must prevent implicit access to the old DB.
+  (or (file-exists? path) (directory-exists? path) (link-exists? path)))
+
+(define (product-planning-lease-root)
+  (define dir (path->complete-path (taskly-directory)))
+  (when (link-exists? dir)
+    (error 'taskly "Invalid product data directory."))
+  (build-path dir "planning-locks"))

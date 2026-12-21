@@ -16,7 +16,7 @@
 # issue #141 slice 4. Dependency closure vs the GNOME Platform runtime
 # (same measurement as the family glaze payloads): the launcher and racketcs
 # declare glibc + libz.so.1 as NEEDED — all in the runtime — so there are NO
-# extra modules (the rivet-line lz4/ncurses modules are gone). What the
+# extra modules (the retired lz4/ncurses modules are gone). What the
 # launcher loads dynamically: glaze's webview dlopens gtk-3 and
 # webkit2gtk-4.1 (the GNOME runtime hosts Epiphany, so both ship there), and
 # the updater's crypto package FFI-loads libssl.so.3 / libcrypto.so.3

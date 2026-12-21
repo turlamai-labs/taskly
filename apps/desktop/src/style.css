@@ -176,11 +176,8 @@ body { padding: 0; background: var(--bg); display: block; }
 .settings-dialog p { font-size: 14px; line-height: 1.6; margin-bottom: 16px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 
-/* Where the prototype hides the sidebar (below the declared minimum width of 760) the
-   real window keeps it and narrows it, so lists and Settings stay reachable; at 760
-   itself the prototype's 232px rule applies. */
+/* Keep the shared compact sidebar; only sheets need runtime overrides. */
 @media (max-width: 759px) {
-  .sidebar { display: flex; width: 200px; }
   .sheetwrap { padding: 12px; }
   .frow { flex-wrap: wrap; gap: 8px; }
 }
@@ -209,3 +206,11 @@ body { padding: 0; background: var(--bg); display: block; }
 .capture input:disabled { opacity: .6; }
 .cap-hint { font-size: 12px; color: var(--ink3); }
 .cap-err { font-size: 12px; color: var(--danger); line-height: 1.5; }
+
+/* Per-field autosave failures are visible and associated with their control. */
+.detail-field-error { color: var(--danger); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; margin: 4px 0 10px; }
+.dpop .input[aria-invalid="true"] { border-color: var(--danger); }
+
+.detail-field-error { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.detail-field-error > span { flex: 1 1 140px; }
+.detail-discard { font-size: 12px; flex: none; }

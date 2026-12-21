@@ -1,20 +1,21 @@
 # Taskly
 
-A focused, keyboard-friendly task manager for macOS, Windows and Linux —
-one Racket core driving a single first-party glaze host (web UI) on every
-desktop, an agent-facing CLI, and a single local SQLite file.
+A local-first planning tool for macOS, Windows and Linux — Inbox, Today,
+Upcoming, Anytime, Someday and a Logbook, with areas, projects, start
+and deadline dates, daily/weekly/monthly repetition and a short daily
+review. One Racket core drives a single first-party glaze host (web UI)
+on every desktop, an agent-facing CLI, and a single local SQLite file
+you choose.
 
-[![release](https://img.shields.io/github/v/release/turlamai/taskly)](https://github.com/turlamai/taskly/releases/latest) ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey) ![built with](https://img.shields.io/badge/built%20with-Glaze%20%2B%20Rivet-9333ea) [![CI](https://github.com/turlamai/taskly/actions/workflows/ci.yml/badge.svg)](https://github.com/turlamai/taskly/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
+[![release](https://img.shields.io/github/v/release/turlamai/taskly)](https://github.com/turlamai/taskly/releases/latest) ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey) ![built with](https://img.shields.io/badge/built%20with-Glaze-9333ea) [![CI](https://github.com/turlamai/taskly/actions/workflows/ci.yml/badge.svg)](https://github.com/turlamai/taskly/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
 
 **English** · [中文](README.zh-CN.md)
 
-Taskly is built on [Rivet](https://github.com/turlamai/rivet) (typed RPC
-contract) and [glaze](https://github.com/turlamai/glaze) (window/tray/
-hotkey runtime): the entire domain — SQLite storage, scheduling,
-natural-language dates, validation, and the CLI — lives in one Racket CS
-core; the three desktop platforms share one glaze host carrying the same
-web UI, which only renders and interacts and calls the core over typed RPC. Shared domain logic belongs in the backend (reminder
-decisions included, #62).
+The new desktop source line uses [Glaze](https://github.com/turlamai/glaze)
+for typed RPC, native GLZ1 transport, windows, tray, hotkeys and signed
+updates. SQLite storage, scheduling, natural-language dates, validation,
+reminder decisions and the CLI live in one Racket CS core. The desktop
+build does not require the former RPC framework.
 
 | Desktop | Host |
 |---|---|
@@ -118,7 +119,7 @@ runtime dependencies — everything else is bundled).
 ```bash
 git clone https://github.com/turlamai/taskly.git
 cd taskly
-raco pkg install --auto --no-docs https://github.com/turlamai/rivet.git
+raco pkg install --auto --no-docs https://github.com/turlamai/glaze.git
 racket racket/taskly/cli.rkt add "买牛奶" --due tomorrow --json
 racket racket/taskly/cli.rkt install-cli   # shim at ~/.local/bin/taskly
 ```
@@ -145,7 +146,7 @@ python3 shared/cli-golden/runner.py --binary scripts/taskly-cli.sh   # 63-case g
 ┌─────────────────────────────┐            ┌────────────────────────────┐
 │ glaze host (single)         │            │ Racket CS core             │
 │  web UI + tray/hotkey/      │◀── typed ──▶│  db · scheduling ·         │
-│  capture/autostart          │  RPC (RVT1)│  validation · reminders    │
+│  capture/autostart          │  RPC (GLZ1)│  validation · reminders    │
 │  embedded Racket CS runtime │            │  agent CLI (same domain)   │
 └─────────────────────────────┘            └────────────────────────────┘
 ```
@@ -155,9 +156,10 @@ One spec keeps every surface consistent: product behavior
 design tokens, and the update contract — all under
 [shared/spec/](shared/spec/). CI enforces the CLI contract with the golden
 suite and byte-identical i18n on every push. The source-controlled
-`acceptance.rktd` additionally requires real RVT1, a glaze build,
-and real-window §6 journey evidence on Windows, macOS arm64/x64, and
-Linux (executed by `scripts/acceptance/run-suites.rkt`).
+`taskly-acceptance.rktd` requires the business contract, Glaze build,
+real-window journeys and signed-update evidence on Windows, macOS
+arm64/x64 and Linux (executed by `scripts/acceptance/run-suites.rkt`).
+The desktop CI also rejects dependencies on the former RPC framework.
 
 ## Feedback
 

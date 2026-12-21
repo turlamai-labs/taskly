@@ -8,30 +8,6 @@
 </head>
 <body>
   <div class="window" id="app" data-database-main>
-    <!-- Startup gate (PRODUCT-SPEC §2a) -->
-    <section class="database-gate" id="databaseGate" aria-labelledby="databaseWelcomeTitle" hidden>
-      <div class="database-intro">
-        <span class="database-wordmark">Taskly</span>
-        <h1 id="databaseWelcomeTitle" data-i18n="dbGateTitle">任务有归处，位置由你定。</h1>
-        <p data-i18n="dbGateBody">选择自己的文件夹，创建任务数据库。也可以打开已有数据库，继续记录。</p>
-      </div>
-      <div class="database-choice">
-        <button class="btn primary" type="button" data-db-action="create" data-i18n="dbGateCreate">创建数据库</button>
-        <button class="btn" type="button" data-db-action="open" data-i18n="dbGateOpen">打开已有数据库…</button>
-      </div>
-      <div class="database-recovery" id="databaseRecovery" hidden>
-        <h2 data-i18n="dbRecoveryTitle">找不到上次的数据库</h2>
-        <p id="databaseMissingPath"></p>
-        <p data-i18n="dbRecoveryBody">文件可能已移动，或所在磁盘尚未连接。重新定位原文件即可继续，不会自动新建或覆盖。</p>
-        <div class="database-actions">
-          <button class="btn" type="button" data-db-action="relocate" data-i18n="dbRelocate">重新定位…</button>
-          <button class="btn" type="button" data-db-action="retry" data-i18n="dbRetry">重试</button>
-        </div>
-      </div>
-      <p class="database-error" id="databaseGateError" role="alert" hidden></p>
-      <p class="database-principle" data-i18n="dbGatePrinciple">无需绑定账号或云服务。数据的位置与同步方式由你管理。</p>
-    </section>
-
     <div class="app">
       <aside class="sidebar" data-i18n-aria="sectionMyLists" aria-label="侧栏">
         <div class="tiles" id="tiles"></div>
@@ -44,12 +20,35 @@
         <div class="sect" data-i18n="fieldTags">标签</div>
         <div id="tags"></div>
         <div class="sidebar-footer">
-          <div class="database-identity"><strong data-db-name></strong><span data-i18n="sidebarDbManaged">数据库由你管理</span></div>
+          <div class="database-menu-wrap" id="dbMenuWrap">
+            <button class="database-identity" id="dbMenuBtn" type="button" aria-expanded="false" aria-controls="dbMenu"><strong data-db-name></strong></button>
+            <div class="db-menu" id="dbMenu" hidden>
+              <button class="btn" type="button" data-db-action="create" data-i18n="dbGateCreate"></button>
+              <button class="btn" type="button" data-db-action="open" data-i18n="dbGateOpen"></button>
+              <button class="btn" type="button" data-db-action="migrate" data-db-requires-open data-i18n="dbMigrateBtn"></button>
+              <button class="btn" type="button" data-db-action="reveal" data-db-requires-open data-i18n="dbReveal"></button>
+            </div>
+          </div>
           <span class="sidebar-settings-wrap"><button class="sidebar-settings" data-i18n="menuSettings">设置</button><span class="upd-pill" id="updPill" data-i18n="updPill" hidden>新版本</span></span>
         </div>
       </aside>
 
       <section class="pane">
+        <section class="dbstate" id="databaseGate" aria-labelledby="databaseWelcomeTitle" hidden>
+          <h2 id="databaseWelcomeTitle" data-i18n="dbGateTitle"></h2>
+          <p id="databaseStateBody"></p>
+          <p class="dbstate-path" id="databaseMissingPath" hidden></p>
+          <p class="database-error" id="databaseGateError" role="alert" hidden></p>
+          <div class="database-choice" id="databaseRecovery" hidden>
+            <button class="btn primary" type="button" data-db-action="relocate" data-i18n="dbRelocate"></button>
+            <button class="btn" type="button" data-db-action="retry" data-i18n="dbRetry"></button>
+            <button class="btn" type="button" data-db-action="open" data-i18n="dbGateOpen"></button>
+          </div>
+          <div class="database-choice" id="databaseEmptyActions">
+            <button class="btn primary" type="button" data-db-action="create" data-i18n="dbGateCreate"></button>
+            <button class="btn" type="button" data-db-action="open" data-i18n="dbGateOpen"></button>
+          </div>
+        </section>
         <div class="phead">
           <div>
             <h1 id="vTitle">今天</h1>
@@ -154,8 +153,7 @@
       <p id="databaseDialogDescription"></p>
       <div id="databaseFields">
         <label class="field" id="databaseNameField"><span class="flabel" data-i18n="dbNameLabel">数据库名称</span><input class="input" id="databaseName" maxlength="64" autocomplete="off" value="我的任务"></label>
-        <label class="field"><span class="flabel" id="databasePathLabel">保存文件夹</span><input class="input" id="databasePath" maxlength="500" autocomplete="off" readonly aria-describedby="databaseError"></label>
-        <button class="btn" type="button" id="databaseChoose">选择文件夹…</button>
+        <div class="field"><span class="flabel" id="databasePathLabel">保存文件夹</span><button class="btn database-location" type="button" id="databaseChoose" aria-labelledby="databasePathLabel databasePathText" aria-describedby="databaseError"><span id="databasePickIcon" aria-hidden="true"></span><span class="database-location-text" id="databasePathText"></span><span id="databasePickChevron" aria-hidden="true"></span></button></div>
       </div>
       <p class="database-confirm" id="databaseConfirm" hidden></p>
       <p class="database-error" id="databaseError" role="alert" hidden></p>

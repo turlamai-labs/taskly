@@ -1,12 +1,12 @@
 # Taskly
 
-一款专注、键盘友好的跨平台任务管理器，覆盖 macOS、Windows 和 Linux——一个 Racket 核心驱动单一第一方 glaze 宿主（web UI），附带面向 agent 的 CLI，数据就是单个本地 SQLite 文件。
+一款本地优先的跨平台规划工具，覆盖 macOS、Windows 和 Linux：收件箱、今天、计划中、随时、某天与已完成记录，支持领域、项目、开始/截止日期、每日/每周/每月重复和简短的每日回顾。一个 Racket 核心驱动单一第一方 glaze 宿主（web UI），附带面向 agent 的 CLI，数据就是你自己选定位置的单个本地 SQLite 文件。
 
-[![release](https://img.shields.io/github/v/release/turlamai/taskly)](https://github.com/turlamai/taskly/releases/latest) ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey) ![built with](https://img.shields.io/badge/built%20with-Glaze%20%2B%20Rivet-9333ea) [![CI](https://github.com/turlamai/taskly/actions/workflows/ci.yml/badge.svg)](https://github.com/turlamai/taskly/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
+[![release](https://img.shields.io/github/v/release/turlamai/taskly)](https://github.com/turlamai/taskly/releases/latest) ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey) ![built with](https://img.shields.io/badge/built%20with-Glaze-9333ea) [![CI](https://github.com/turlamai/taskly/actions/workflows/ci.yml/badge.svg)](https://github.com/turlamai/taskly/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
 
 [English](README.md) · **中文**
 
-Taskly 构建在 [Rivet](https://github.com/turlamai/rivet)（类型化 RPC 契约）与 [glaze](https://github.com/turlamai/glaze)（窗口/托盘/热键运行时）之上：全部领域逻辑——SQLite 存储、排程、自然语言日期、校验、CLI——都在一个 Racket CS 核心里；三个桌面平台共用同一个 glaze 宿主承载的 Web UI，宿主只做渲染和交互，经类型化 RPC 调用核心。共享领域逻辑归后端（提醒判定也在核心，见 #62）。
+新版桌面源码统一使用 [Glaze](https://github.com/turlamai/glaze)，负责类型化 RPC、原生 GLZ1 通信、窗口、托盘、热键和签名更新。SQLite 存储、排程、自然语言日期、校验、提醒判定与 CLI 共用一个 Racket CS 核心。桌面构建不依赖旧 RPC 框架。
 
 | 桌面平台 | 宿主 |
 |---|---|
@@ -38,7 +38,7 @@ Taskly 构建在 [Rivet](https://github.com/turlamai/rivet)（类型化 RPC 契�
 - **发布包暂不含独立 CLI 二进制**——CLI 目前从源码运行（见下节），打包分发在路线图上。
 - **多选/批量操作、↑/↓ 行导航与共享应用快捷键（Ctrl/⌘+1…4、N、F、⇧C）**是对标目标，glaze 宿主尚未落地（[笔记](docs/UX-BENCHMARKS.md)）。
 - **OS 通知投递 staged**（#131）：提醒字段持久化但暂不触发。
-- **macOS 包为 ad-hoc 签名**——Developer ID 签名与公证尚未完成（[#80](https://github.com/turlamai/taskly/issues/80)）。
+- **macOS 发布签名**——当前 tag 发布工作流要求 Developer ID 签名及公证；本地开发构建可能使用 ad-hoc 签名。实际附件的可信状态以对应发布记录为准。
 
 ## 安装
 
@@ -55,7 +55,7 @@ Taskly 构建在 [Rivet](https://github.com/turlamai/rivet)（类型化 RPC 契�
 
 每个版本都带 `SHA256SUMS` 清单和签名的 `update-manifest.json`（更新检查的 feed）。应用只做检查并打开发布页；安装由你手动完成（下载、对照 `SHA256SUMS` 校验、运行安装器或解压）。
 
-macOS 包为 ad-hoc 签名，未做 Developer ID 签名与公证。预览版被 Gatekeeper 拦截属预期：不要关闭系统防护；请核对发布校验和并使用可信构建。安装后的 bundle 是 `/Applications/Taskly.app`。
+当前 tag 发布工作流要求 Developer ID 签名、公证及验证。旧预览附件可能采用 ad-hoc 签名；请核查对应发布记录的可信状态。不要关闭系统防护；请校验发布文件并使用可信构建。安装后的 bundle 是 `/Applications/Taskly.app`。
 
 Linux 需要 WebKitGTK 4.1 桌面运行时（解压后运行 `Taskly`；webview 引擎及其系统库是仅有的运行时依赖，其余全部内置）。
 
@@ -64,7 +64,7 @@ Linux 需要 WebKitGTK 4.1 桌面运行时（解压后运行 `Taskly`；webview 
 ```bash
 git clone https://github.com/turlamai/taskly.git
 cd taskly
-raco pkg install --auto --no-docs https://github.com/turlamai/rivet.git
+raco pkg install --auto --no-docs https://github.com/turlamai/glaze.git
 racket racket/taskly/cli.rkt add "买牛奶" --due tomorrow --json
 racket racket/taskly/cli.rkt install-cli   # 安装到 ~/.local/bin/taskly
 ```
@@ -89,12 +89,12 @@ python3 shared/cli-golden/runner.py --binary scripts/taskly-cli.sh   # 63 例 go
 ┌─────────────────────────────┐            ┌────────────────────────────┐
 │ glaze 宿主（单一）           │            │ Racket CS 核心              │
 │  web UI + 托盘/热键/         │◀── 类型化 ──▶│  db · 排程 · 校验 · 提醒    │
-│  捕获窗/自启动               │  RPC (RVT1)│  agent CLI（同一领域层）    │
+│  捕获窗/自启动               │  RPC (GLZ1)│  agent CLI（同一领域层）    │
 │  内嵌 Racket CS 运行时        │            │                            │
 └─────────────────────────────┘            └────────────────────────────┘
 ```
 
-一套规格保证所有端一致：产品行为（[PRODUCT-SPEC](shared/spec/PRODUCT-SPEC.md)）、数据格式、CLI 契约、设计令牌、更新契约——都在 [shared/spec/](shared/spec/) 下。CI 在每次推送时用 golden 套件和字节级一致的 i18n 强制执行 CLI 契约；源码中的 `acceptance.rktd` 还要求 Windows、macOS arm64/x64、Linux 分别通过真实 RVT1、glaze 构建与真窗 §6 旅程验收（由 `scripts/acceptance/run-suites.rkt` 执行）。
+一套规格保证所有端一致：产品行为（[PRODUCT-SPEC](shared/spec/PRODUCT-SPEC.md)）、数据格式、CLI 契约、设计令牌、更新契约——都在 [shared/spec/](shared/spec/) 下。CI 在每次推送时用 golden 套件和字节级一致的 i18n 强制执行 CLI 契约；源码中的 `taskly-acceptance.rktd` 要求 Windows、macOS arm64/x64、Linux 分别通过业务契约、Glaze 构建、真实窗口旅程及签名更新验收（由 `scripts/acceptance/run-suites.rkt` 执行）。桌面 CI 同时拒绝重新引入旧 RPC 框架依赖。
 
 ## 反馈
 

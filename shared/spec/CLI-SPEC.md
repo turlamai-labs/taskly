@@ -196,3 +196,138 @@ respectively). After an intentional behavior change: fix the spec
 first, run `python3 shared/cli-golden/runner.py --binary <binary>
 --record`, review the diff against this spec, and commit the new
 goldens in the same change.
+
+
+## Explicit offline V6 planning namespace (development candidate)
+
+`taskly planning help` describes the independent JSON interface. These
+commands are **offline**: close the application and any other writer
+before using them. A missing journal is not proof that another process
+has closed its connection. Concurrent CLI/desktop access is not qualified.
+
+Every non-help operation requires an explicit `--db PATH` or, for
+DTO methods only, `--selection FILE`. There is no default database
+resolution or configuration mutation. On success stdout
+contains one JSON value and a newline (even without `--json`); failures
+use the existing CLI stderr error envelope and exit codes. JSON objects
+are semantic contracts, not fixed field-order V5 golden output.
+`--quiet` and other legacy flags are not accepted by this namespace.
+
+- `taskly planning init --db NEW.sqlite`: prepare verified empty V6.
+- `taskly planning upgrade OLD.sqlite --db NEW.sqlite`: closed V5 source,
+  non-destructive copy upgrade.
+- `taskly planning recover BACKUP.sqlite --db NEW.sqlite`: standalone V6
+  snapshot, non-overwriting recovery.
+- `taskly planning export NEW.sqlite --db CURRENT.sqlite`: verified
+  standalone snapshot of the explicit V6 database. The source is opened
+  read-only and validated; export cannot migrate an incomplete checkpoint,
+  overwrite an existing file (including the source), or bypass journal
+  preflight. The source bytes are preserved.
+  The four file operations return `{"status":"prepared"}` (export:
+  `{"status":"exported"}`). They do not select a database.
+- `taskly planning METHOD 'JSON_OBJECT' --db CURRENT.sqlite`: one shared
+  planning-wire DTO request. Methods: snapshot, search, detail, create,
+  save, complete, reopen, focus, create-project, update-project,
+  delete-project, reorder, delete. The response is the exact
+  planning-wire result, including explicit nulls and recurring successor
+  IDs. All payload fields are checked by the shared dispatcher; no raw SQL,
+  arbitrary file actions, reminder acknowledgement, or process-local undo.
+  Snapshot, search and detail open SQLite in read-only mode, check physical
+  integrity and live invariants, and never run checkpoint migration.
+  Incomplete V6 checkpoints are rejected with database exit 4 rather than
+  repaired by a read. The offline sidecar preflight still applies.
+
+For example:
+
+```sh
+taskly planning init --db tasks-v6.sqlite
+taskly planning create '{"title":"First task","project":null,"plan":{"schedule":"inbox","start":null,"deadline":null,"recurrence":"none","anchor":null}}' --db tasks-v6.sqlite
+taskly planning snapshot '{"day":"2026-12-07","view":"inbox","project":null}' --db tasks-v6.sqlite
+```
+
+These are new explicit development commands, not a claim that the V5
+`list/add/update/done/undone` flags and result contracts already work
+against V6. Existing commands and their help/golden output remain unchanged.
+Automatic resolution of the production-selected V6 database, legacy
+CLI compatibility and live cross-process synchronization remain release
+gates. Database lifecycle and DTO semantics are shared with DATA-FORMAT.
+
+### Legacy read projection for explicit V6 files (candidate)
+
+The offline `list`/`ls`, `lists`, and `search` commands accept an explicitly supplied standalone V6 database via `--db`. They retain the legacy output formatting, filters, limits, SQL LIKE search and deadline-only `today`/`planned` semantics; they are not aliases for the new planning views. Inbox tasks retain the existing nullable-project projection `listId: 0`, with no `listName`. A SQLite header version hint chooses the adapter without opening V5 files; the V6 adapter rejects sidecars, opens read-only, verifies the actual version, integrity and live invariants, and closes the connection after the command. No schema initialization or fallback to V5 for a recognized V6 file. Files with uncheckpointed schema versions are not supported offline. Legacy write commands not explicitly supported below remain guarded against V6; use the explicit planning namespace for other writes. No automatic selection routing or GUI concurrency qualification.
+
+### Legacy completion and removal aliases for explicit V6 files (candidate)
+
+Offline `done`, `undone`, and `rm` now accept an explicit prepared V6 `--db` path through the same sidecar preflight and planning session. The session serializes existence check, shared transactional mutation and legacy stored-task read; no V5 mutation is used. `done` uses the local civil day and may create a recurring successor exactly once. Replayed completion is idempotent even after the successor was deleted; predecessor history stays locked, so `undone` returns validation exit 2 rather than duplicating the recurrence. Unknown done/undone ID returns exit 3; rm remains idempotent with `deleted: false` and exit 0 when missing. IDs must be positive JS-safe integers. Successful output retains the existing human/quiet/JSON shapes, including the original task rather than a successor; use the explicit planning complete method to obtain the successor ID. Other old writes, automatic V6 selection routing and concurrent GUI/CLI use remain unqualified.
+
+### Legacy add/update aliases for explicit V6 files (candidate)
+
+Offline `add` and `update` accept explicit prepared V6 `--db` with the existing argument parser and output formats. Creation is one shared V6 transaction including notes, deadline and reminder. As in V5, a specified list must resolve and the first project is the default when present; an empty V6 workspace instead accepts project-free Inbox capture. A legacy due date is a deadline, not a start date; adding a deadline to Inbox/Someday transitions to Anytime. Update retains existing start, recurrence, monthly anchor, completion history and richer detail fields, rejects deadlines preceding the existing start, and retains the time for pure-date updates. Unlike the old V5 clear-due quirk, removing an existing V6 deadline clears its associated reminder; a new or changed time without a deadline is rejected. An unchanged dormant migrated reminder time may be retained. No partial add on validation failure. The canonical product selection routes legacy aliases to V6 by default; an explicit --db overrides it. All selected-file operations use the shared offline lease and require the desktop to be closed.
+
+### Legacy project aliases for explicit V6 files (candidate)
+
+Offline `mklist` and `rmlist` accept explicit prepared V6 `--db` paths. `mklist` creates an unassigned-area project using the existing project transaction and name rule, supports legacy icon and color flags, and normalizes unsigned 32-bit ARGB to signed storage; invalid or nonintegral colors are rejected. Duplicate names within the unassigned area are rejected under V6 rules (database exit 4). Explicit `rmlist` retains the legacy destructive meaning: remove the project and all its tasks in one transaction with foreign keys enabled, clearing associated task plans, focus, order and project links. Surviving predecessor successor IDs remain historical tombstones; unrelated tasks are untouched. Missing valid positive ID returns deleted false and exit 0. This is intentionally distinct from the ordinary V6 GUI/DTO delete-project action, which retains tasks by detaching them. Legacy output forms are retained. All legacy database command names have explicit offline V6 adapters; automatic product-selected routing is defined below. Concurrent desktop/CLI use remains blocked by the shared exclusive lease and is not qualified.
+
+### Explicit host selection (development candidate)
+
+DTO methods also accept `--selection FILE` instead of `--db PATH`.
+FILE is the existing host-owned V6 selection JSON, parsed using the same
+reader as the desktop manager. It is read once per command; the resolved
+file must exist, have a V6 header, pass the normal offline journal preflight
+and the session's authoritative schema validation. A missing, malformed,
+non-V6 or unavailable selection is database exit 4, with no fallback to
+V5, the default database, or another selection. Neither selection metadata
+nor configuration is changed. `--db` and `--selection` together are validation
+exit 2. Legacy commands and init/upgrade/recover/export cannot use
+`--selection`; those file operations still require explicit destinations.
+Close the desktop and other writers before each command; selection is not
+an interprocess lock, and changing the selection between invocations may
+change the target. This is opt-in offline access, not automatic production
+routing or qualified concurrent use.
+
+### Opt-in local CLI coordination (integration candidate)
+
+Setting `TASKLY_PLANNING_LEASE_ROOT` to the same absolute private local
+directory used by a participating manager opts explicit V6 CLI access into
+exclusive cooperative leases. The E2E-gated desktop planning adapter uses
+the same setting and freezes it when creating a manager; changing it
+requires a new host lifetime. Production hosts are not enabled by this
+setting alone. DTO reads and legacy reads use read-only
+sessions; mutations and export hold the lease through connection close.
+Copy upgrade/recovery holds the source lease through publication. A busy
+source or invalid root returns database exit 4; legacy list JSON retains
+its historical empty-array open-error prefix. This E2E-only environment
+override does not enable product default routing by itself; see below. The
+offline journal checks and close-other-writers requirement remain. Do not use this as a live
+multi-writer or network synchronization mechanism.
+
+### Product local access coordination
+
+V6 CLI database reads, mutations, export and recovery/upgrade source
+access now use the same default exclusive local lease directory as the
+product desktop, `~/.taskly/planning-locks` (the application's effective
+home on Windows). No environment setup is required. The offline session acquires this
+lease before checking for WAL, SHM or rollback-journal sidecars and before
+opening SQLite. A sidecar refusal releases the acquired lease without
+opening the database or deleting its journals. Close the desktop
+completely before operating on its active database. Busy access returns
+database exit 4, with the existing legacy JSON list failure prefix.
+An isolated E2E verifier may still configure a custom absolute lease
+root when there is no canonical product selection record; an existing
+canonical record takes precedence even with the test gate enabled.
+
+For legacy database commands (`list`, `ls`, `lists`, `search`, `add`,
+`update`, `done`, `undone`, `rm`, `mklist`, `rmlist`), the canonical
+`~/.taskly/planning-selection.json` is resolved once per invocation when
+`--db` is omitted. A valid selected V6 database becomes the default target;
+all reads and writes use the same offline V6 adapters and the shared local
+lease. The desktop and other writers must be closed first; a busy lease
+returns database exit 4. A malformed, missing-target or non-V6 selection
+also returns database exit 4, with no fallback to the remembered V5 path,
+default database or another file. The CLI never changes selection metadata.
+An explicit `--db PATH` always overrides selection and retains the explicit
+V5 path behavior. When no canonical selection exists, the previous V5
+configuration/default path remains unchanged. The `planning` DTO namespace
+continues to support explicit `--selection FILE`; it does not silently
+change selection. This is offline selected-database routing, not live
+multi-writer, hostile-process, cross-user or network-filesystem coordination.

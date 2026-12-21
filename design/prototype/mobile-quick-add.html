@@ -240,7 +240,7 @@ textarea.m-input { min-height: 96px; resize: vertical; }
     const undo = model.undo ? '<div class="m-undo" role="status"><span>已删除「' + esc(model.undo.task.title) + '」</span><button class="m-quiet" data-action="undo">撤销</button></div>' : '';
     if (detailActions) return '<footer class="m-bottom">' + undo + detailActions + '</footer>';
     return '<footer class="m-bottom">' + undo + '<nav class="m-bottom-inner" aria-label="主导航">' + [
-      ['today', 'mobile-today.html', 'today', '今天'], ['lists', 'mobile-lists.html', 'lines', '清单'], ['settings', 'mobile-settings.html', 'theme', '设置']
+      ['today', 'mobile-today.html', 'today', '今天'], ['lists', 'mobile-lists.html', 'lines', '清单'], ['settings', 'mobile-settings.html', 'settings', '设置']
     ].map(function (item) { return '<a class="m-tab" data-nav href="' + href(item[1]) + '"' + (active === item[0] ? ' aria-current="page"' : '') + '>' + icon(item[2]) + '<span>' + item[3] + '</span></a>'; }).join('') + '</nav></footer>';
   }
   function addDock(from, list) { return '<div class="m-add-dock"><a class="m-add" data-nav href="' + href('mobile-quick-add.html', { from: from || 'today', list: list || '' }) + '" aria-label="添加任务">' + icon('plus') + '</a></div>'; }

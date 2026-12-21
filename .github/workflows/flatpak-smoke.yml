@@ -54,7 +54,7 @@ jobs:
           gh release download "v${VERSION}" -R turlamai/taskly \
             -p "taskly-${VERSION}-linux-${ARCH}.tar.gz" -D . --clobber
           # Every published release since the 0.1.0 reset is a glaze payload;
-          # the pre-glaze generation guard retired with the rivet line (#222).
+          # the pre-glaze generation guard retired with the former host line (#222).
           echo "ready=true" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}

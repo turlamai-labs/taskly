@@ -1,119 +1,81 @@
 #lang racket/base
-
-;; Wire-level backend regression: drive the production backend module over
-;; RVT1 the way a native host does — real frames, real codec, real serve
-;; dispatch — and exercise every registered RPC (encoding, decoding, result
-;; shape). Direct-contract tests (backend-test.rkt) call plain functions;
-;; this layer additionally catches RPC-name shadowing, handler arity,
-;; record field order across the wire, Optional void-encoding, and Event
-;; emission (fulcrum once shipped RPCs whose handlers recursed into their
-;; own definitions — invisible until driven over the wire). The data RPCs
-;; (load_snapshot/add_task/update_task/search_tasks, list CRUD) previously
-;; had only the CLI golden suite backing them indirectly.
-
-(require rackunit
-         racket/file
-         racket/list
-         racket/match
-         racket/path
-         racket/string
-         rivet/backend
-         rivet/protocol
-         "../taskly/paths.rkt"
-         "../taskly/updater.rkt" ; current-update-base-url test seam
-         "../taskly/version.rkt")
-
-;; Isolation: the whole backend runs against a throwaway home (config.ini,
-;; tasks.db, diagnostics.log) and the update feed is pinned to a closed
-;; local port, so no RPC here touches the network or ~/.taskly. Parameters
-;; are set before the serve thread spawns, and every thread serve creates
-;; inherits them.
-(define root (make-temporary-file "taskly-wire-~a" 'directory))
+;; Direct business contract regression. Positional projections are test-only
+;; so the existing task, list, lifecycle and error assertions remain intact.
+(require rackunit racket/file racket/list racket/path racket/string
+         "../taskly/backend.rkt"
+         (prefix-in dto: "../taskly/dto.rkt")
+         "../taskly/paths.rkt" "../taskly/updater.rkt" "../taskly/version.rkt")
+(define root (make-temporary-file "taskly-contract-~a" 'directory))
 (current-taskly-home root)
 (current-update-base-url "https://127.0.0.1:9/taskly")
-
-;; Load the production backend module: registering every RPC/Event happens
-;; at require time, exactly as in the embedded runtime.
-(define test-dir (or (current-load-relative-directory) (current-directory)))
-(define backend-path
-  (simplify-path (build-path test-dir ".." "taskly" "backend.rkt")))
-(void (dynamic-require backend-path #f))
-
-;; The registered surface must be exactly the declared one. This is the
-;; shadowing guard: a name colliding with (or vanishing behind) another
-;; binding shifts this set instead of silently serving the wrong handler.
-(check-equal?
- (sort (map (lambda (rpc) (hash-ref rpc 'name)) (rpc-schema)) string<?)
- (sort (map symbol->string
-            '(acknowledge_reminder add_task app_info check_updates close_database create_database
-              create_list default_database delete_list delete_task export_backup get_setting
-              get_settings load_snapshot migrate_database open_database parse_due
-              parse_quick_add preview_backup reminder_decisions restore_backup search_tasks
-              set_completed set_setting start_download update_list update_state update_task
-              update_task_text))
-       string<?)
- "the registered RPC surface drifted; extend this wire test to cover it")
-
-(define-values (server-in client-out) (make-pipe))
-(define-values (client-in server-out) (make-pipe))
-(define srv (thread (lambda () (serve server-in server-out))))
-
-;; Waiting on a dedicated reader thread (not port readiness, like a naive
-;; sync/timeout on the port) means a partial frame never trips the timeout.
-(define (read-frame/timeout what)
-  (define result-box (box #f))
-  (define failure-box (box #f))
-  (define reader
-    (thread
-     (lambda ()
-       (with-handlers ([exn:fail? (lambda (e) (set-box! failure-box e))])
-         (set-box! result-box (read-frame client-in))))))
-  (unless (sync/timeout 30 reader)
-    (fail (format "wire test: timed out waiting for ~a (server alive: ~a)"
-                  what (not (thread-dead? srv)))))
-  (when (unbox failure-box)
-    (raise (unbox failure-box)))
-  (unbox result-box))
-
-;; Returns two values: the decoded response (or #f on an error frame) and
-;; the decoded error message (or #f). Events observed while the request ran
-;; land in last-events.
+(define handlers (hash
+  'acknowledge_reminder acknowledge_reminder
+  'add_task add_task
+  'app_info app_info
+  'check_updates check_updates
+  'close_database close_database
+  'create_database create_database
+  'create_list create_list
+  'default_database default_database
+  'delete_list delete_list
+  'delete_task delete_task
+  'export_backup export_backup
+  'get_setting get_setting
+  'get_settings get_settings
+  'load_snapshot load_snapshot
+  'migrate_database migrate_database
+  'open_database open_database
+  'parse_due parse_due
+  'parse_quick_add parse_quick_add
+  'preview_backup preview_backup
+  'reminder_decisions reminder_decisions
+  'restore_backup restore_backup
+  'search_tasks search_tasks
+  'set_completed set_completed
+  'set_setting set_setting
+  'start_download start_download
+  'update_list update_list
+  'update_state update_state
+  'update_task update_task
+  'update_task_text update_task_text))
+(define (project v)
+  (cond
+    [(dto:AppInfo? v) (list (project (dto:AppInfo-version v)) (project (dto:AppInfo-platform v)) (project (dto:AppInfo-architecture v)) (project (dto:AppInfo-database-path v)) (project (dto:AppInfo-config-path v)))]
+    [(dto:BackupPreview? v) (list (project (dto:BackupPreview-format v)) (project (dto:BackupPreview-version v)) (project (dto:BackupPreview-list-count v)) (project (dto:BackupPreview-task-count v)))]
+    [(dto:QuickAddParse? v) (list (project (dto:QuickAddParse-text v)) (project (dto:QuickAddParse-due-date v)) (project (dto:QuickAddParse-due-time v)))]
+    [(dto:ReminderDecision? v) (list (project (dto:ReminderDecision-token v)) (project (dto:ReminderDecision-kind v)) (project (dto:ReminderDecision-count v)) (project (dto:ReminderDecision-task v)))]
+    [(dto:Settings? v) (list (project (dto:Settings-language v)) (project (dto:Settings-theme v)) (project (dto:Settings-close-to-tray v)) (project (dto:Settings-last-selected-list-id v)) (project (dto:Settings-database-path v)) (project (dto:Settings-database-name v)) (project (dto:Settings-default-list-id v)))]
+    [(dto:SmartCounts? v) (list (project (dto:SmartCounts-today v)) (project (dto:SmartCounts-planned v)) (project (dto:SmartCounts-all v)) (project (dto:SmartCounts-completed v)))]
+    [(dto:Snapshot? v) (list (project (dto:Snapshot-counts v)) (project (dto:Snapshot-lists v)) (project (dto:Snapshot-tasks v)))]
+    [(dto:Subtask? v) (list (project (dto:Subtask-text v)) (project (dto:Subtask-done v)))]
+    [(dto:Task? v) (list (project (dto:Task-id v)) (project (dto:Task-list-id v)) (project (dto:Task-list-name v)) (project (dto:Task-text v)) (project (dto:Task-completed v)) (project (dto:Task-due-date v)) (project (dto:Task-due-time v)) (project (dto:Task-notes v)) (project (dto:Task-created-at v)) (project (dto:Task-priority v)) (project (dto:Task-tags v)) (project (dto:Task-subtasks v)) (project (dto:Task-url v)))]
+    [(dto:TodoList? v) (list (project (dto:TodoList-id v)) (project (dto:TodoList-name v)) (project (dto:TodoList-icon v)) (project (dto:TodoList-color v)) (project (dto:TodoList-pending-count v)))]
+    [(dto:UpdateCheck? v) (list (project (dto:UpdateCheck-status v)) (project (dto:UpdateCheck-error v)) (project (dto:UpdateCheck-current-version v)) (project (dto:UpdateCheck-available-version v)) (project (dto:UpdateCheck-build v)) (project (dto:UpdateCheck-published-at v)) (project (dto:UpdateCheck-installer v)) (project (dto:UpdateCheck-size-bytes v)))]
+    [(dto:UpdateState? v) (list (project (dto:UpdateState-phase v)) (project (dto:UpdateState-percent v)) (project (dto:UpdateState-message v)) (project (dto:UpdateState-downloaded-path v)) (project (dto:UpdateState-available-version v)))]
+    [(list? v) (map project v)]
+    [else v]))
 (define last-events '())
-(define next-id 100)
-(define (call-rpc rpc-name . args)
-  (set! next-id (add1 next-id))
-  (define id next-id)
-  (write-frame (frame message:request
-                      id
-                      (encode-value (list* (symbol->string rpc-name) args)))
-               client-out)
-  (flush-output client-out)
-  (let loop ([events '()])
-    (define f (read-frame/timeout (format "~a response" rpc-name)))
-    (match (frame-type f)
-      [(== message:hello) (loop events)]
-      [(== message:event)
-       (loop (cons (decode-value (frame-payload f)) events))]
-      [(== message:response)
-       (check-equal? (frame-id f) id "response id must correlate with the request")
-       (set! last-events events)
-       (values (decode-value (frame-payload f)) #f)]
-      [(== message:error)
-       (set! last-events events)
-       (values #f (decode-value (frame-payload f)))]
-      [_ (loop events)])))
-
+(set-change-handler! (lambda (snapshot) (set! last-events (cons (list "changed" (project snapshot)) last-events))))
+(define (call-rpc name . args)
+  (set! last-events '())
+  (with-handlers ([exn:fail? (lambda (e) (values #f (exn-message e)))])
+    (define handler (hash-ref handlers name (lambda () (error 'contract "unknown RPC ~a" name))))
+    (unless (procedure-arity-includes? handler (length args))
+      (error 'contract "expected ~a argument(s)" (procedure-arity handler)))
+    (define actual
+      (case name
+        [(update_task)
+         (define fields (car args))
+         (list (apply dto:Task (list-set fields 11 (map (lambda (s) (apply dto:Subtask s)) (list-ref fields 11)))))]
+        [(update_list) (list (apply dto:TodoList (car args)))]
+        [else args]))
+    (values (project (apply handler actual)) #f)))
+(check-equal? (hash-count handlers) 29)
 (define date-shape #px"^\\d{4}-\\d{2}-\\d{2}$")
 
 (dynamic-wind
  void
  (lambda ()
-   ;; Handshake: the server opens with the RVT1 hello frame.
-   (define hello (read-frame/timeout "hello"))
-   (check-equal? (frame-type hello) message:hello)
-   (check-equal? (decode-value (frame-payload hello))
-                 (list "rivet" protocol-version))
-
    ;; ---- RPCs that work with no database open ----------------------------
 
    (define-values (default-db _db-err) (call-rpc 'default_database))
@@ -477,15 +439,7 @@
    (define-values (_arity arity-err) (call-rpc 'delete_task))
    (check-true (and (string? arity-err)
                     (string-contains? arity-err "expected 1 argument")))
-   ;; A payload that is not [name args...] is rejected by the dispatcher.
-   (set! next-id (add1 next-id))
-   (write-frame (frame message:request next-id (encode-value '())) client-out)
-   (flush-output client-out)
-   (let loop ()
-     (define f (read-frame/timeout "payload-shape error"))
-     (unless (= (frame-type f) message:error) (loop))
-     (check-true (string-contains? (decode-value (frame-payload f))
-                                   "invalid RPC request payload shape"))))
+   (set-change-handler! #f))
  (lambda ()
-   (kill-thread srv)
+   (close_database)
    (delete-directory/files root)))

@@ -1,7 +1,7 @@
 // Engine-backed data layer for the single web UI (#141).
 //
 // The Racket engine owns all state: every mutation is a typed RPC from
-// rivet-schema.json, followed by a snapshot refetch. The adapter bus pushes
+// glaze-schema.json, followed by a snapshot refetch. The adapter bus pushes
 // `changed` for engine-side mutations (other windows, capture popup), so
 // views refetch without polling. Views filter the full snapshot client-side
 // exactly like the prototype; search rides search_tasks.
@@ -49,7 +49,7 @@ export let searchResults: Task[] | null = null;
    The row hides immediately; the engine delete commits after ~6 s unless
    undo cancels it, so undo returns the ORIGINAL id and metadata. A database
    switch/disconnect abandons the batch without applying it to another db. */
-const pendingDeletes = new Map<number, { task: Task; timer: number }>();
+const pendingDeletes = new Map<number, { task: Task; timer: number; epoch: number }>();
 const DELETE_WINDOW_MS = 6000;
 
 function clearPendingDeletes(): void {
@@ -60,20 +60,50 @@ function clearPendingDeletes(): void {
 async function commitDelete(id: number): Promise<void> {
   const entry = pendingDeletes.get(id);
   if (!entry) return;
-  pendingDeletes.delete(id);
-  try {
-    await rpc.deleteTask(id);
-    generation++;
-  } catch {
-    /* engine refused: the row returns on the refetch below */
-  }
-  await refresh();
+  await serialize(async () => {
+    if (entry.epoch !== databaseEpoch || pendingDeletes.get(id) !== entry || !dbOpen) return;
+    pendingDeletes.delete(id);
+    try {
+      await rpc.deleteTask(id);
+      generation++;
+    } catch {
+      /* engine refused: the row returns on the refetch below */
+    }
+    await refresh();
+  });
 }
 
 /* ---- preview/restore staleness (PRODUCT-SPEC §6 restore refused) ----
    Any mutation after the preview — here or in another window via `changed`
    — invalidates the confirmed replacement until the user previews again. */
 let generation = 0;
+let databaseEpoch = 0;
+let refreshSequence = 0;
+let searchSequence = 0;
+let mutationTail: Promise<void> = Promise.resolve();
+
+// All queued task patches are evaluated against the newest stored record.
+// A database transition is enqueued on the same lane; a patch captured
+// before that transition cannot be applied to a reused ID in another DB.
+function serialize<T>(operation: () => Promise<T>): Promise<T> {
+  const result = mutationTail.then(operation);
+  mutationTail = result.then(() => undefined, () => undefined);
+  return result;
+}
+export function currentDatabaseEpoch(): number { return databaseEpoch; }
+function inDatabase<T>(operation: () => Promise<T>): Promise<T> {
+  const epoch = databaseEpoch;
+  return serialize(async () => {
+    if (epoch !== databaseEpoch || !dbOpen) throw new Error('database session changed');
+    return operation();
+  });
+}
+function invalidateDatabaseReads(): void {
+  databaseEpoch++;
+  refreshSequence++;
+  searchSequence++;
+}
+
 let previewGeneration: number | null = null;
 let previewPath = '';
 
@@ -121,9 +151,17 @@ export function tagCounts(): Map<string, number> {
 
 /** Refetch everything the UI renders. Called after every mutation. */
 export async function refresh(): Promise<void> {
-  snapshot = await rpc.loadSnapshot('all', null, true);
-  settings = await rpc.getSettings();
-  searchResults = state.q ? await rpc.searchTasks(state.q) : null;
+  const epoch = databaseEpoch;
+  const sequence = ++refreshSequence;
+  const nextSnapshot = await rpc.loadSnapshot('all', null, true);
+  const nextSettings = await rpc.getSettings();
+  const query = state.q;
+  const searchVersion = searchSequence;
+  const results = query ? await rpc.searchTasks(query) : null;
+  if (epoch !== databaseEpoch || sequence !== refreshSequence) return;
+  snapshot = nextSnapshot;
+  settings = nextSettings;
+  if (query === state.q && searchVersion === searchSequence) searchResults = results;
   emit();
 }
 
@@ -158,21 +196,37 @@ export async function boot(): Promise<BootResult> {
 /* ---- mutations: RPC → refetch → render; errors surface to the caller ---- */
 
 export async function toggleTask(id: number, completed: boolean): Promise<void> {
-  await rpc.setCompleted(id, completed);
-  generation++;
-  await refresh();
+  return inDatabase(async () => {
+    await rpc.setCompleted(id, completed);
+    generation++;
+    await refresh();
+  });
 }
 
 export async function saveTask(task: Task): Promise<void> {
-  await rpc.updateTask(task);
-  generation++;
-  await refresh();
+  return patchTask(task.id, () => task);
+}
+
+export function patchTask(id: number, patch: (current: Task) => Task): Promise<void> {
+  const epoch = databaseEpoch;
+  return serialize(async () => {
+    if (epoch !== databaseEpoch || !dbOpen) throw new Error('database session changed');
+    const current = taskById(id);
+    if (!current) throw new Error('task no longer exists');
+    const saved = await rpc.updateTask(patch(current));
+    // Keep the returned authoritative record even if a push refresh races.
+    snapshot = { ...snapshot, tasks: snapshot.tasks.map(item => item.id === id ? saved : item) };
+    generation++;
+    await refresh();
+  });
 }
 
 export async function saveTaskText(id: number, text: string): Promise<void> {
-  await rpc.updateTaskText(id, text);
-  generation++;
-  await refresh();
+  return inDatabase(async () => {
+    await rpc.updateTaskText(id, text);
+    generation++;
+    await refresh();
+  });
 }
 
 /** Stage the delete: hide now, commit to the engine after the undo window. */
@@ -180,7 +234,7 @@ export async function removeTask(id: number): Promise<Task | undefined> {
   const gone = taskById(id);
   if (!gone) return undefined;
   const timer = window.setTimeout(() => void commitDelete(id), DELETE_WINDOW_MS);
-  pendingDeletes.set(id, { task: gone, timer });
+  pendingDeletes.set(id, { task: gone, timer, epoch: databaseEpoch });
   emit();
   return gone;
 }
@@ -194,49 +248,58 @@ export async function undoRemove(t: Task): Promise<void> {
     emit();
     return;
   }
-  // Window already expired (banner hidden): re-create with all fields.
-  const created = await rpc.addTask(t.text, t.listId, t.dueDate, t.dueTime, t.notes);
-  await rpc.updateTask({ ...created, completed: t.completed, priority: t.priority, tags: t.tags, subtasks: t.subtasks, url: t.url });
-  generation++;
-  await refresh();
+  // An expired or abandoned undo must never recreate a record in a new DB.
+  // The banner is intentionally limited to the staged-delete window.
+  return;
 }
 
 export async function quickAdd(raw: string): Promise<Task | null> {
   // Capture the target before the async parser yields. A user may switch
   // lists while parsing; the task must belong to the list they submitted in.
   const listId = state.view === 'list' ? state.listId : settings.defaultListId || null;
-  const parsed = await rpc.parseQuickAdd(raw);
-  const fromRaw = extractTags(raw);
-  const clean = extractTags(parsed.text);
-  const title = clean.title || fromRaw.title;
-  if (!title) return null;
-  const tags = fromRaw.tags;
-  if (state.tag && !tags.includes(state.tag)) tags.push(state.tag);
-  let created = await rpc.addTask(title, listId, parsed.dueDate, parsed.dueTime, null);
-  if (tags.length) created = await rpc.updateTask({ ...created, tags });
-  generation++;
-  await refresh();
-  return created;
+  const tag = state.tag;
+  const epoch = databaseEpoch;
+  return serialize(async () => {
+    if (epoch !== databaseEpoch || !dbOpen) return null;
+    const parsed = await rpc.parseQuickAdd(raw);
+    const fromRaw = extractTags(raw);
+    const clean = extractTags(parsed.text);
+    const title = clean.title || fromRaw.title;
+    if (!title) return null;
+    const tags = fromRaw.tags;
+    if (tag && !tags.includes(tag)) tags.push(tag);
+    let created = await rpc.addTask(title, listId, parsed.dueDate, parsed.dueTime, null);
+    if (tags.length) created = await rpc.updateTask({ ...created, tags });
+    generation++;
+    await refresh();
+    return created;
+  });
 }
 
 export async function createList(name: string, icon: string, color: number): Promise<TodoList> {
-  const l = await rpc.createList(name, icon, color);
-  generation++;
-  await refresh();
-  return l;
+  return inDatabase(async () => {
+    const l = await rpc.createList(name, icon, color);
+    generation++;
+    await refresh();
+    return l;
+  });
 }
 
 export async function saveList(item: TodoList): Promise<void> {
-  await rpc.updateList(item);
-  generation++;
-  await refresh();
+  return inDatabase(async () => {
+    await rpc.updateList(item);
+    generation++;
+    await refresh();
+  });
 }
 
 export async function removeList(id: number): Promise<void> {
-  await rpc.deleteList(id);
-  generation++;
-  if (state.view === 'list' && state.listId === id) { state.view = 'all'; state.listId = null; }
-  await refresh();
+  return inDatabase(async () => {
+    await rpc.deleteList(id);
+    generation++;
+    if (state.view === 'list' && state.listId === id) { state.view = 'all'; state.listId = null; }
+    await refresh();
+  });
 }
 
 export async function setSetting(key: string, value: string): Promise<void> {
@@ -247,41 +310,53 @@ export async function setSetting(key: string, value: string): Promise<void> {
 /* ---- database lifecycle ---- */
 
 export async function createDb(folder: string, name: string): Promise<void> {
-  snapshot = await rpc.createDatabase(folder, name);
-  settings = await rpc.getSettings();
-  dbOpen = true;
-  clearPendingDeletes();
-  previewGeneration = null;
-  resetView();
-  emit();
+  return serialize(async () => {
+    snapshot = await rpc.createDatabase(folder, name);
+    invalidateDatabaseReads();
+    settings = await rpc.getSettings();
+    dbOpen = true;
+    clearPendingDeletes();
+    previewGeneration = null;
+    resetView();
+    emit();
+  });
 }
 
 export async function openDb(path: string): Promise<void> {
-  snapshot = await rpc.openDatabase(path);
-  settings = await rpc.getSettings();
-  dbOpen = true;
-  clearPendingDeletes();
-  previewGeneration = null;
-  resetView();
-  emit();
+  return serialize(async () => {
+    snapshot = await rpc.openDatabase(path);
+    invalidateDatabaseReads();
+    settings = await rpc.getSettings();
+    dbOpen = true;
+    clearPendingDeletes();
+    previewGeneration = null;
+    resetView();
+    emit();
+  });
 }
 
 export async function migrateDb(folder: string): Promise<void> {
-  snapshot = await rpc.migrateDatabase(folder);
-  settings = await rpc.getSettings();
-  clearPendingDeletes();
-  previewGeneration = null;
-  emit();
+  return serialize(async () => {
+    snapshot = await rpc.migrateDatabase(folder);
+    invalidateDatabaseReads();
+    settings = await rpc.getSettings();
+    clearPendingDeletes();
+    previewGeneration = null;
+    emit();
+  });
 }
 
 export async function closeDb(): Promise<void> {
-  await rpc.closeDatabase();
-  dbOpen = false;
-  snapshot = EMPTY_SNAPSHOT;
-  clearPendingDeletes();
-  previewGeneration = null;
-  resetView();
-  emit();
+  return serialize(async () => {
+    await rpc.closeDatabase();
+    invalidateDatabaseReads();
+    dbOpen = false;
+    snapshot = EMPTY_SNAPSHOT;
+    clearPendingDeletes();
+    previewGeneration = null;
+    resetView();
+    emit();
+  });
 }
 
 export function resetView(): void {
@@ -290,8 +365,12 @@ export function resetView(): void {
 }
 
 export async function setSearch(q: string): Promise<void> {
+  const epoch = databaseEpoch;
+  const sequence = ++searchSequence;
   state.q = q;
-  searchResults = q ? await rpc.searchTasks(q) : null;
+  const results = q ? await rpc.searchTasks(q) : null;
+  if (epoch !== databaseEpoch || sequence !== searchSequence || state.q !== q) return;
+  searchResults = results;
   emit();
 }
 
@@ -301,24 +380,30 @@ export async function exportBackup(path: string): Promise<number> {
   return rpc.exportBackup(path);
 }
 export async function previewBackup(path: string): Promise<rpc.BackupPreview> {
-  const preview = await rpc.previewBackup(path);
-  previewGeneration = generation;
-  previewPath = path;
-  return preview;
+  return inDatabase(async () => {
+    const before = generation;
+    const preview = await rpc.previewBackup(path);
+    previewGeneration = generation === before ? before : null;
+    previewPath = path;
+    return preview;
+  });
 }
 export async function restoreBackup(path: string): Promise<void> {
-  // §6 restore refused: a preview confirms THIS file against THIS database
-  // state; any mutation since (any window) forces a fresh preview.
-  if (previewGeneration === null || previewGeneration !== generation || previewPath !== path) {
-    throw new Error('stale-preview');
-  }
-  snapshot = await rpc.restoreBackup(path);
-  settings = await rpc.getSettings();
-  generation++;
-  previewGeneration = null;
-  clearPendingDeletes();
-  resetView();
-  emit();
+  return serialize(async () => {
+    // §6 restore refused: a preview confirms THIS file against THIS database
+    // state; any mutation since (any window) forces a fresh preview.
+    if (previewGeneration === null || previewGeneration !== generation || previewPath !== path) {
+      throw new Error('stale-preview');
+    }
+    snapshot = await rpc.restoreBackup(path);
+    invalidateDatabaseReads();
+    settings = await rpc.getSettings();
+    generation++;
+    previewGeneration = null;
+    clearPendingDeletes();
+    resetView();
+    emit();
+  });
 }
 
 /* ---- engine push: another window (quick capture) mutated the DB ---- */
@@ -327,7 +412,7 @@ export function watchEngine(): void {
   onEngineChanged(() => {
     changedEvents++;
     generation++;
-    if (dbOpen) void refresh();
+    if (dbOpen) void refresh().catch(() => { /* connection may be closing */ });
   });
 }
 

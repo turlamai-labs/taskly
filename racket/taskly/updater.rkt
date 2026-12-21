@@ -1,6 +1,6 @@
 #lang racket/base
 
-;; Online update support for Taskly, built on rivet/distribution's managed
+;; Online update support for Taskly, built on glaze/managed-update's managed
 ;; updater — the family pattern (payback/syncpilot): the backend verifies
 ;; and downloads the signed update artifact; the native host owns
 ;; installation. The managed instance owns candidate selection, the
@@ -15,14 +15,14 @@
 ;; module only persists the sticky rollout bucket. Downloads land under
 ;; <taskly-dir>/updates and tasks.db is never touched.
 
-;; Note on crypto factories: rivet/distribution pins the provider set to
+;; Note on crypto factories: glaze/managed-update pins the provider set to
 ;; libcrypto at module load and deliberately avoids crypto/all — factory
 ;; FFIs load at import time and the gmp factory kills embedded runtimes on
 ;; hosts without libgmp. This module runs inside the embedded CS runtime,
 ;; so it must not require crypto/all either (tests may, they are headless).
 
-(require crypto
-         (only-in rivet/distribution
+(require racket/random
+         (only-in glaze/managed-update
                   make-updater
                   updater-check!
                   updater-download!
@@ -83,7 +83,7 @@
 
 ;; platform-symbol / architecture-symbol live in version.rkt (the CLI's
 ;; `version` command reports identity without loading this module's
-;; crypto/rivet dependencies; they are re-provided above).
+;; update dependencies; they are re-provided above).
 
 (define (installer-extension)
   (case (system-type 'os)
@@ -230,7 +230,7 @@
   (define self (string->path self-string))
   ;; Reserve a unique name, then remove the file: a failed verification
   ;; must not strand an empty staging file beside the running image
-  ;; (rivet's managed download cleans only its own .partial).
+  ;; (the managed download cleans only its own .partial).
   (define staged
     (make-temporary-file "taskly-update-~a.AppImage"
                          #f
@@ -260,7 +260,7 @@
    #:platform (platform-symbol)
    #:architecture (architecture-symbol)
    #:install-kind (update-install-kind)
-   ;; The feed's artifacts carry no component discriminator (rivet #271).
+   ;; The feed's artifacts carry no component discriminator (schema-1 compatibility).
    #:component #f
    ;; DER bytes: the managed updater decodes them lazily during the check.
    #:public-key (base64-string->bytes update-public-key-b64)

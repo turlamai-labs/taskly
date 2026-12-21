@@ -1,63 +1,71 @@
-# Taskly user guide
+# Taskly User Guide
 
 **English** · [简体中文](USER-GUIDE.zh-CN.md)
 
-A local task manager for lists, quick capture and scheduled reminders.
+Taskly is a local-first planning tool: capture things into the Inbox, schedule them for today or a later date, group them by project, and keep a Logbook of what is done. The data is one SQLite file at a location you pick.
 
-## Availability
+## Current status
 
-Development preview; no paid checkout is open. A future official desktop purchase will be announced with its delivered terms.
+Development preview, not for sale. Commercial terms will be published when an official desktop release goes on sale.
 
 ## Platforms and installation
 
-Desktop previews for macOS, Windows and Linux. Select the OS and CPU shown on the release asset; mobile and watch applications are not delivered products.
+Preview builds are provided for macOS, Windows and Linux. Pick the asset that names your system and CPU; mobile and watch apps are not delivered yet.
 
-Use [official Releases](https://github.com/turlamai/taskly/releases), select an explicitly listed OS/architecture asset, read its release notes and check supplied checksums. An absent asset/platform is not a delivery promise. Preview builds may lack publisher signing or notarization; do not disable system-wide security protections to install them.
+Choose an asset from the [official Releases](https://github.com/turlamai/taskly/releases) that names your system and architecture, read the release notes and verify the bundled checksum file. Assets or platforms that are not listed are not delivered. Preview builds may lack an operating-system publisher signature or notarization; do not turn off system security protection to install them.
 
-- Windows: use the x64 MSI for Start-menu and Apps & Features integration, or the ZIP for a portable copy. Current preview MSI files are not Authenticode-signed, so publisher trust and SmartScreen reputation are not production-ready. Installing the MSI replaces Taskly 0.2.x (the line before 0.1.0) by itself: the old entry in Apps & Features and its files are removed first, and your data in your user-profile folder is kept.
-- macOS: open the DMG and drag Taskly to Applications. Current previews are ad-hoc signed rather than Developer ID signed/notarized; a Gatekeeper rejection is not a prompt to disable Gatekeeper.
-- Linux: use deb on Debian/Ubuntu, rpm on Fedora-compatible systems, AppImage for a portable launch, or the Flatpak bundle (`flatpak --user install ./taskly-<version>-linux-<arch>.flatpak`; the bundle carries the app payload only and pulls the GNOME Platform runtime from your Flatpak remote on first install). The packages install a desktop entry and icon; use the same package manager (or `flatpak --user update`) for upgrades and removal.
+- Windows: the x64 MSI integrates with the Start menu and Apps & Features; the ZIP is portable. The preview MSI is not Authenticode-signed (no code-signing certificate has been purchased), so publisher trust and SmartScreen reputation are below a production standard. Installing the MSI replaces Taskly 0.2.x (the line before 0.1.0): the old entry and its files are removed first; data under your user directory is kept.
+- macOS: open the DMG and drag Taskly to Applications. Packages are Developer ID signed and notarized; if Gatekeeper still refuses, do not disable Gatekeeper.
+- Linux: use the deb on Debian/Ubuntu, the rpm on Fedora-compatible systems, run the AppImage portably, or use the Flatpak (`flatpak --user install ./taskly-<version>-linux-<arch>.flatpak`; the bundle contains only the app and pulls the GNOME Platform runtime from the Flatpak remote on first install). System packages install a desktop entry and icon; upgrade and remove with the same package manager (or `flatpak --user update`).
 
-## Your first successful session
+## First use
 
-1. First launch shows the database gate. Choose Create Database, pick a folder and enter a name (the app creates `taskly.sqlite` there; nothing is written if the file already exists), or choose Open Existing Database. The new database opens with its default list — add one non-sensitive task in the field above the empty-state hint; no account, cloud binding or extra setup is required. If a previously opened database cannot be found, the gate offers Relocate and Retry and never creates a replacement on its own.
-2. Open the task, choose a date, then use the visible Save action. Quit and reopen Taskly and confirm the task and date persisted.
-3. Reminders: the reminder field persists, but OS notification delivery is staged (#131) — do not expect banners yet, in any state.
+1. The first start opens the main window in the "Welcome" state. Choose "Create new database" and pick a folder and file name; the app creates a new empty database there and never overwrites an existing file. "Manage database" opens an existing Taskly database instead. A new database opens straight into the Inbox; no account or cloud service is involved.
+2. Upgrading from 0.1.x or earlier: the first start shows "Existing database found". Choose "Upgrade previous database", quit Taskly completely, then pick the old database file and a new target location; the app writes an upgraded copy and leaves the original untouched. After the upgrade, use "Open an existing V6 database" to select the copy; the app reloads.
+3. Type a task without sensitive information into "＋ Add task…" and press Enter. Open it, set a date and a project, click "Save". Quit and reopen Taskly and confirm the task and its date are still there.
+
+## Day to day
+
+- Sidebar: Inbox (unscheduled), Today, Upcoming (anything with a future date), Anytime (actionable, unscheduled), Someday (deferred, no deadline), Logbook (completed) and All. Below are areas and projects; "＋ New project" creates one, and "Edit" on a project row renames it, moves it to another area or deletes it (deleting a project keeps its tasks).
+- Quick add: text typed in a view is captured into that view. A trailing date command keeps the previous syntax: suffixes such as `@10am tomorrow`, `+1d` or `@5pm fri` are recognized, and the task goes to the Inbox with a deadline and time.
+- Task details: the "Today / Tomorrow / Anytime / Someday" buttons schedule quickly; start and deadline are separate dates; "More options" holds repeat (daily / weekly / monthly), priority, tags, reminder time, link and subtasks. Completing a repeating task keeps the finished record in the Logbook and creates exactly one next occurrence.
+- Today: up to three tasks can be marked as focus; "Review today" lists what was completed, what remains and what is still in the Inbox. Review never reschedules or completes anything by itself.
+- Search includes completed tasks. Sorting offers default, manual, priority or date order; manual order moves a task only within its visible group.
 
 ## Data, backup and recovery
 
-Tasks live in one SQLite file at the location you chose when creating or opening the database; Settings → Data shows the current name and location with a reveal-folder action. Configuration is in ~/.taskly/config.ini. Quit every Taskly process, then back up the database's folder, including any WAL/SHM files. Restore into a separate copy first. A cloud-synced live database is not a supported concurrent-editing mechanism. (The source CLI falls back to ~/.taskly/tasks.db until a database has been recorded.)
+Tasks live in one SQLite file at the location you chose when creating or opening the database. The "Database" button at the top right of the main window offers: open an existing database, create a new database, export a full database backup, restore a backup as a new database, and upgrade a V5 database to a separate copy. Every operation writes a separate file, never overwrites an existing one, and never switches the current database without your choice.
+
+The selection record lives under `~/.taskly/`. To back up, quit all Taskly processes and copy the whole `~/.taskly/` directory together with the folder that holds the database file. Placing a database in a cloud-synced folder does not make simultaneous editing on several devices supported; multi-device sync is not provided.
 
 ## Keyboard and editing
 
-Ctrl/⌘+K focuses search. In the task list, Enter (or the edit action) opens inline editing; the editor always shows Save and Cancel. Enter saves, Escape or Cancel discards the whole draft, and clicking outside the editor commits it. The date chip cycles none → today → tomorrow; arbitrary dates and times live in the details popover's date/time fields. Choosing a date in the editor only changes the draft: Save, Enter or clicking another row persists it, with saving/success/error feedback. A failed explicit save keeps the draft available for retry. Delete is staged for about six seconds; Undo restores the same task identity and metadata. Multi-select, batch actions, arrow-key row navigation and the Ctrl/⌘+1…4 / N / F / ⇧C accelerators are benchmark targets not yet in this host (see UX-BENCHMARKS).
-
-The ⓘ button on a task row opens the task details popover on every platform: completion, title, date, time, priority, tags, subtasks, notes, URL and list membership in one layer. Every change saves as it is made — closing never discards — and a failed save anchors an actionable error to its field. Clicking the task title still opens the inline editor.
+The circle on a task row completes it; the title opens the details. In the details dialog "Save" or Enter submits, "Cancel" or Escape discards the draft; a failed save shows the error inside the form and keeps the draft. After deleting a task, "Undo deletion" appears at the bottom and restores the same task.
 
 ## Network, keys and privacy
 
-Core task use is local. Update checks/downloads and links you open contact external services. Sharing a database or diagnostics can disclose task titles and notes.
+The core features run locally and need no account. The update check and links you open yourself contact external services; database and diagnostic files may contain task titles and notes.
 
-## Known limits
+## Known limitations
 
-Reminder eligibility is evaluated consistently by the shared core on every platform, but OS notification delivery is staged (#131): fields persist, nothing fires yet. The standalone packaged CLI is not yet part of desktop releases; source CLI instructions remain in the README.
+Reminders are checked by the app once a minute and delivered as system notifications; automated acceptance covers the decision and hand-off logic, while the actual display of a system notification still needs confirmation on a real machine. Multi-device sync, boards and team collaboration are out of scope for now. Desktop packages do not yet ship a standalone CLI; see the README for the source CLI.
 
-## Updates and removal
+## Updates and uninstall
 
-Back up data and read the destination release notes first. Taskly checks silently shortly after launch (at most once every four hours; turn it off with Settings → About → Automatically Check for Updates) and lets you check manually from Settings → About on every platform. When a newer version is available the sidebar shows an “Update” pill and the About group links to the releases page; the app does not download or install for you. Download the package for your platform, verify it against `SHA256SUMS`, then run the installer or unpack the archive over the old copy — deb/rpm and Flatpak copies update through the system package manager (or `flatpak --user update`). Never bypass a failed signature check or replace the program with an untrusted artifact. On failure, preserve data and the error, then recover with a trusted release. Removing the program does not necessarily erase its separate data directory; verify your backup before deleting personal data.
+Back up your data, then read the target release notes. The app checks silently for updates after launch (automatic checking can be turned off in Settings → About) and can be checked manually there. When a newer version exists, the Settings button shows "Update" and the About section links to the releases page; the app does not download or install for you. Download the package for your platform, verify it against `SHA256SUMS`, then run the installer or unpack over the old version — upgrade deb/rpm and Flatpak copies with the system package manager (or `flatpak --user update`). Never bypass a failed signature check or overwrite the program with a file of unknown origin.
 
-DMG, MSI, deb/rpm and portable archives replace application files, not `~/.taskly/`. If an update fails, quit all Taskly processes and reinstall the previous trusted build using the same installation shape; portable users can return to the previous program directory. The exact per-shape rollback table is in the update contract below.
+The DMG, MSI, deb/rpm and portable archives replace only the application files and must not modify `~/.taskly/`. If an update fails, quit all Taskly processes and reinstall the previous trusted build in the same installation form; the portable version can simply go back to the previous program folder. The complete rollback table per installation form is in the [update notes](../shared/spec/UPDATE.md).
 
-Remove the Windows MSI from Apps & Features, delete the macOS application from Applications, or remove the Linux package with the package manager that installed it. AppImage and ZIP copies are removed by deleting their application file/folder. These operations intentionally preserve `~/.taskly/` and never touch the database file you placed elsewhere; deleting personal data is a separate, explicit action after backup.
+Uninstall the Windows MSI from Apps & Features, delete Taskly from Applications on macOS, or use the package manager you installed with on Linux; the AppImage and ZIP are removed by deleting their files or folder. These operations deliberately keep `~/.taskly/` and never touch a database file you placed elsewhere; delete personal data only after confirming a backup.
 
-## Get help
+## Getting help
 
-Report problems in [GitHub Issues](https://github.com/turlamai/taskly/issues), in English or Chinese. Include the version, OS/architecture, installation channel, steps, expected result and actual result. Reproduce with synthetic input first; do not attach keys, credentials, databases, private source documents or complete logs. Public support has no guaranteed response time.
+Report problems in [GitHub Issues](https://github.com/turlamai/taskly/issues), in Chinese or English. Include the version, system and architecture, installation channel, reproduction steps, expected and actual results. Reproduce with synthetic samples first; do not attach keys, license files, databases, original private documents or complete logs. Public support comes without a response-time commitment.
 
 ## Further reading
 
-- [Detailed manual](../site/manual.html)
+- [Detailed manual](../site/manual.html) (some sections still describe the 0.1 list interface and are being updated)
 - [Data format](../shared/spec/DATA-FORMAT.md)
-- [Update contract](../shared/spec/UPDATE.md)
-- [Project overview and development](../README.md)
-- [Current licence](../LICENSE)
+- [Update notes](../shared/spec/UPDATE.md)
+- [Project notes and development entry points](../README.md)
+- [Current license](../LICENSE)

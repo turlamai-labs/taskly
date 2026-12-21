@@ -9,6 +9,7 @@ import * as store from './store';
 import { announce, esc, TODAY } from './shared';
 import { applyTheme } from './theme';
 import { openDbDialog, revealDatabase } from './database-flow';
+import { createUpdateCheck, type UpdateView } from './update-check';
 
 const DEFAULT_ACCEL = 'Ctrl+Alt+Space';
 let shortcut = DEFAULT_ACCEL;
@@ -57,22 +58,22 @@ export async function openSettings(): Promise<void> {
 // or installs. The engine owns `auto-check-updates` and the
 // `last-update-check` stamp (unix seconds, shared/spec/UPDATE.md), so this
 // module keeps nothing that has to survive a restart.
-type UpdState = 'idle' | 'checking' | 'up-to-date' | 'available' | 'error';
-interface UpdView { state: UpdState; error: string | null; version: string | null; publishedAt: string | null; }
-
 const RELEASES_URL = 'https://github.com/turlamai/taskly/releases/latest';
-const CHECK_THROTTLE_S = 4 * 60 * 60;
 
 let appInfo: rpc.AppInfo | null = null;
-let upd: UpdView = { state: 'idle', error: null, version: null, publishedAt: null };
 let lastCheckEpoch = 0;
 let diagText = '';
-// Real network attempts (manual or unthrottled silent); acceptance reads it.
-let attempts = 0;
+const updates = createUpdateCheck({
+  getSetting: rpc.getSetting,
+  setSetting: rpc.setSetting,
+  check: rpc.checkUpdates,
+  now: () => Math.floor(Date.now() / 1000),
+  changed: () => renderUpdate(),
+});
 
 /** Current update-check state (read-only view for acceptance). */
-export function updateView(): Readonly<UpdView> { return upd; }
-export function updateAttempts(): number { return attempts; }
+export function updateView(): Readonly<UpdateView> { return updates.view(); }
+export function updateAttempts(): number { return updates.attempts(); }
 
 function loadAppInfo(): Promise<rpc.AppInfo> {
   if (appInfo) return Promise.resolve(appInfo);
@@ -91,41 +92,15 @@ export async function openExternal(url: string): Promise<void> {
 }
 
 export async function checkForUpdates(reason: 'manual' | 'silent'): Promise<void> {
-  if (upd.state === 'checking') return;
-  if (reason === 'silent') {
-    // Silent checks respect the toggle and the 4-hour stamp; manual ones always run.
-    try {
-      if ((await rpc.getSetting('auto-check-updates')) === '0') return;
-      const last = Number(await rpc.getSetting('last-update-check')) || 0;
-      if (Math.floor(Date.now() / 1000) - last < CHECK_THROTTLE_S) return;
-    } catch { return; }
+  const result = await updates.check(reason);
+  if (result === 'checked') {
+    lastCheckEpoch = updates.lastAttempt();
+    if (reason === 'manual') announce($('updHelp').textContent || '');
   }
-  attempts += 1;
-  upd = { state: 'checking', error: null, version: null, publishedAt: null };
-  renderUpdate();
-  try {
-    const r = await rpc.checkUpdates();
-    lastCheckEpoch = Math.floor(Date.now() / 1000);
-    if (r.status === 'available') {
-      upd = { state: 'available', error: null, version: r.availableVersion, publishedAt: r.publishedAt };
-    } else if (r.status === 'up-to-date') {
-      upd = { state: 'up-to-date', error: null, version: null, publishedAt: null };
-    } else {
-      upd = { state: 'error', error: r.error || r.status, version: null, publishedAt: null };
-    }
-  } catch (e) {
-    upd = { state: 'error', error: e instanceof Error ? e.message : String(e), version: null, publishedAt: null };
-  }
-  if (reason === 'silent') {
-    // Stamp only after a real attempt; failures count so an offline launch
-    // does not retry on every window.
-    try { await rpc.setSetting('last-update-check', String(lastCheckEpoch)); } catch { /* stamp is best-effort */ }
-  }
-  renderUpdate();
-  if (reason === 'manual') announce($('updHelp').textContent || '');
 }
 
 function renderUpdate(): void {
+  const upd = updates.view();
   const help = $('updHelp');
   const btn = $('updBtn') as HTMLButtonElement;
   help.classList.remove('ok', 'err');
@@ -175,7 +150,7 @@ async function refreshAbout(): Promise<void> {
   const copied = $('diagCopied');
   copied.textContent = '';
   renderUpdate();
-  if (upd.state === 'idle') {
+  if (updates.view().state === 'idle') {
     const lastDate = lastCheckEpoch ? new Date(lastCheckEpoch * 1000).toLocaleString() : '';
     if (lastDate) $('updHelp').textContent = t('diagLastCheck', lastDate);
   }
@@ -204,7 +179,7 @@ function initAbout(): void {
     b.addEventListener('click', () => { void openExternal(b.dataset.href || ''); });
   });
   $('updBtn').addEventListener('click', () => {
-    if (upd.state === 'available') { void openExternal(RELEASES_URL); return; }
+    if (updates.view().state === 'available') { void openExternal(RELEASES_URL); return; }
     void checkForUpdates('manual');
   });
   $('updAutoChk').addEventListener('change', (e) => {
@@ -215,8 +190,8 @@ function initAbout(): void {
 }
 
 /** Launch check: silent, throttled by the engine-stored stamp. */
-export function silentUpdateCheck(): void {
-  void checkForUpdates('silent');
+export function silentUpdateCheck(): Promise<void> {
+  return checkForUpdates('silent');
 }
 
 function closeSettings(): void {

@@ -1,21 +1,57 @@
 /* Shared lifecycle surfaces inherit the existing light/dark tokens. */
-.database-gate { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 32px; text-align: center; }
-.database-gate h1 { font-size: 20px; line-height: 1.4; }
-.database-choice, .database-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+/* No gate page: without a database the canvas itself explains and offers the way forward. */
+.phead[hidden], #filterBar[hidden], .quickadd[hidden], .rows[hidden] { display: none !important; }
+/* 没有数据库时，侧栏只剩导航骨架：清单与标签属于数据库，数据库名也无从显示 */
+.sidebar.no-database .tiles, .sidebar.no-database .sect, .sidebar.no-database #lists, .sidebar.no-database #tags { visibility: hidden; }
+.sidebar.no-database .database-menu-wrap { display: none; }
+.dbstate { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 32px 24px; text-align: center; }
+.dbstate h2 { font-size: 16px; line-height: 1.5; font-weight: 600; }
+.dbstate p { max-width: 420px; font-size: 14px; line-height: 1.6; color: var(--ink2); }
+.dbstate .dbstate-path { max-width: 100%; font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 12px; color: var(--ink3); overflow-wrap: anywhere; }
+.dbstate .database-choice { margin-top: 8px; }
+.dbstate .database-error { margin: 0; }
+.dbstate[hidden] { display: none; }
+/* 数据库菜单：挂在侧栏底部的数据库名上，向上展开 */
+.database-menu-wrap { position: relative; min-width: 0; }
+.database-identity { display: block; max-width: 100%; padding: 6px 8px; margin: -6px -8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.database-identity:hover { background: var(--hover); }
+.database-identity:focus-visible { outline: 2px solid var(--today); outline-offset: 0; }
+.database-identity strong { font-weight: 500; }
+.database-identity strong::after { content: " ⌄"; color: var(--ink3); font-weight: 400; }
+.db-menu { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 20; min-width: 208px; padding: 4px; border: 1px solid var(--divider); border-radius: 8px; background: var(--bg); box-shadow: var(--sh-1); }
+.db-menu[hidden] { display: none; }
+.db-menu .btn { display: flex; width: 100%; height: 32px; justify-content: flex-start; border: 0; background: none; font-size: 13px; font-weight: 400; }
+.db-menu .btn:hover, .db-menu .btn:focus-visible { background: var(--hover); }
+.db-menu .btn:focus-visible { outline: 2px solid var(--today); outline-offset: -2px; }
+#app .database-choice, #app .database-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .database-choice { justify-content: center; }
-.database-choice .btn { min-height: 40px; padding: 8px 16px; }
-.database-recovery { max-width: 480px; width: 100%; }
-.database-recovery p { font-size: 13px; line-height: 1.5; color: var(--ink2); margin-bottom: 12px; overflow-wrap: anywhere; }
-.database-recovery p:empty { display: none; }
+.dbstate .database-choice .btn { min-height: 36px; padding: 6px 16px; font-size: 13px; font-weight: 500; }
 .database-dialog { margin: auto; width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow-y: auto; padding: 24px; border: 1px solid var(--divider); border-radius: 12px; background: var(--bg); color: var(--ink); box-shadow: var(--sh-2); }
 .database-dialog::backdrop { background: var(--scrim); }
 .database-dialog h2 { font-size: 20px; line-height: 1.4; margin-bottom: 16px; }
 .database-dialog p { font-size: 14px; line-height: 1.6; margin-bottom: 16px; color: var(--ink2); }
 .database-dialog .field { margin-bottom: 16px; }
-.database-dialog .database-help { font-size: 12px; color: var(--ink3); }
+.database-location.is-set .database-location-text { font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+.database-location:focus-visible { outline: 2px solid var(--today); outline-offset: 1px; border-color: transparent; }
+.database-location[aria-invalid="true"] { border-color: var(--danger); }
 .database-dialog .database-error { color: var(--danger); }
 .database-confirm { white-space: pre-wrap; overflow-wrap: anywhere; }
-.database-identity { padding: 8px; border-top: 1px solid var(--divider); font-size: 12px; line-height: 1.5; color: var(--ink2); overflow-wrap: anywhere; }
+/* The location is one pop-up-style control: icon, location or the action name, chevron. */
+.database-location { width: 100%; height: 36px; justify-content: flex-start; gap: 8px; padding: 0 10px; font-size: 13px; font-weight: 400; text-align: left; }
+.database-location #databasePickIcon { display: grid; place-items: center; color: var(--ink2); }
+.database-location > .icon { width: 12px; height: 12px; color: var(--ink3); }
+.database-location-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.database-location:not(.is-set) .database-location-text { color: var(--ink2); }
+.database-menu-wrap { border-top: 1px solid var(--divider); padding-top: 8px; }
+.database-identity { font-size: 12px; line-height: 1.5; color: var(--ink2); overflow-wrap: anywhere; }
 .database-identity strong { display: block; font-size: 13px; color: var(--ink); }
 .database-current-name { font-weight: 600; }
-@media (max-width: 520px) { .database-gate { justify-content: flex-start; padding: 32px 16px; } .database-choice { flex-direction: column; width: 100%; } }
+@media (max-width: 520px) { .dbstate { justify-content: flex-start; padding: 32px 16px; } .database-choice { flex-direction: column; width: 100%; } }
+
+/* Product shell: preserve task-only surfaces' own hidden states when connected. */
+#app.no-database .pane > :not(.dbstate) { display: none !important; }
+#app.no-database .sidebar .tiles, #app.no-database .sidebar .sect, #app.no-database .sidebar #lists, #app.no-database .sidebar #tags { visibility: hidden; }
+.dbstate [hidden], .database-menu-wrap[hidden] { display: none !important; }
+.dbstate { overflow-y: auto; }
+.dbstate p { overflow-wrap: anywhere; }
+.dbstate .database-error { color: var(--danger); }

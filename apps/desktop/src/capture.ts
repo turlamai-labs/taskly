@@ -7,6 +7,7 @@ import * as rpc from '@taskly/core';
 import { t, setLang, resolveLang } from './i18n';
 import * as store from './store';
 import { initTheme, applyTheme } from './theme';
+import { createCaptureFlow } from './capture-flow';
 
 export async function bootCapture(): Promise<void> {
   document.body.classList.add('capture-mode');
@@ -30,15 +31,24 @@ export async function bootCapture(): Promise<void> {
 
   // The popup never opens or creates a database: it only writes when the
   // engine already has one open (the main window owns the lifecycle).
-  let open = false;
+  let save: ((text: string) => Promise<boolean>) | null = null;
   try {
-    await rpc.loadSnapshot('all', null, true);
-    open = true;
+    const owner = await rpc.planningStartup.owner();
+    if (owner === 'planning') {
+      const generation = await rpc.planningStartup.boundGeneration();
+      if (generation !== null) {
+        const api = rpc.createPlanningCandidate(generation);
+        save = async text => { await api.quickCapture(text); return true; };
+      }
+    } else {
+      await rpc.loadSnapshot('all', null, true);
+      store.setDbOpen(true);
+      save = async text => (await store.quickAdd(text)) !== null;
+    }
   } catch {
-    open = false;
+    // Never infer legacy ownership from transport or binding failure.
   }
-  store.setDbOpen(open);
-  if (!open) {
+  if (!save) {
     input.disabled = true;
     hint.textContent = t('captureNoDb');
   }
@@ -51,25 +61,29 @@ export async function bootCapture(): Promise<void> {
     err.textContent = t('detailSaveFailed', e instanceof Error ? e.message : String(e));
   };
 
+  const flow = createCaptureFlow({
+    save: save ?? (async () => false),
+    close: async () => {
+      if (!await store.host.captureDone()) throw new Error(t('detailSaveFailed', ''));
+    },
+    committed: () => { input.value = ''; },
+    changed: locked => { input.readOnly = locked; },
+  });
   input.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
     if (e.key === 'Escape') {
       e.preventDefault();
-      void store.host.captureDone();
+      void flow.dismiss().catch(fail);
       return;
     }
-    if (e.key !== 'Enter' || e.isComposing || !open) return;
+    if (e.key !== 'Enter' || !save) return;
     e.preventDefault();
-    const raw = input.value;
+    if (flow.busy()) return;
     err.hidden = true;
-    void (async () => {
-      try {
-        const created = await store.quickAdd(raw);
-        void created;
-        input.value = '';
-        await store.host.captureDone();
-      } catch (e2) {
-        fail(e2);
-      }
-    })();
+    void flow.submit(input.value).catch(fail);
   });
+  if(new URLSearchParams(location.search).get('exclusive-e2e')==='1'){
+    const { runExclusiveCaptureE2E }=await import('./planning-exclusive-e2e');
+    void runExclusiveCaptureE2E(input);
+  }
 }

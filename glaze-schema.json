@@ -161,6 +161,10 @@
     },
     {
       "method": "POST",
+      "path": "/api/host/planning_candidate"
+    },
+    {
+      "method": "POST",
       "path": "/api/host/e2e"
     },
     {
@@ -358,6 +362,30 @@
       },
       {
         "errors": [],
+        "name": "hostPlanning_candidate",
+        "parameters": [
+          {
+            "name": "method",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "args",
+            "type": {
+              "kind": "scalar",
+              "name": "Value"
+            }
+          }
+        ],
+        "result": {
+          "kind": "scalar",
+          "name": "Value"
+        }
+      },
+      {
+        "errors": [],
         "name": "hostReveal",
         "parameters": [
           {
@@ -504,8 +532,8 @@
           }
         ],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "Task"
         }
       },
       {
@@ -513,8 +541,8 @@
         "name": "rpcApp_info",
         "parameters": [],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "AppInfo"
         }
       },
       {
@@ -522,8 +550,8 @@
         "name": "rpcCheck_updates",
         "parameters": [],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "UpdateCheck"
         }
       },
       {
@@ -532,7 +560,7 @@
         "parameters": [],
         "result": {
           "kind": "scalar",
-          "name": "Value"
+          "name": "Null"
         }
       },
       {
@@ -555,8 +583,8 @@
           }
         ],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "Snapshot"
         }
       },
       {
@@ -592,8 +620,8 @@
           }
         ],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "TodoList"
         }
       },
       {
@@ -678,8 +706,8 @@
         "name": "rpcGet_settings",
         "parameters": [],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "Settings"
         }
       },
       {
@@ -712,8 +740,8 @@
           }
         ],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "Snapshot"
         }
       },
       {
@@ -729,8 +757,8 @@
           }
         ],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "Snapshot"
         }
       },
       {
@@ -746,8 +774,8 @@
           }
         ],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "Snapshot"
         }
       },
       {
@@ -780,8 +808,8 @@
           }
         ],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "QuickAddParse"
         }
       },
       {
@@ -797,8 +825,8 @@
           }
         ],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "BackupPreview"
         }
       },
       {
@@ -814,8 +842,11 @@
           }
         ],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "element": {
+            "kind": "reference",
+            "name": "ReminderDecision"
+          },
+          "kind": "list"
         }
       },
       {
@@ -831,8 +862,8 @@
           }
         ],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "Snapshot"
         }
       },
       {
@@ -848,8 +879,11 @@
           }
         ],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "element": {
+            "kind": "reference",
+            "name": "Task"
+          },
+          "kind": "list"
         }
       },
       {
@@ -872,8 +906,8 @@
           }
         ],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "Task"
         }
       },
       {
@@ -896,8 +930,8 @@
           }
         ],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "Settings"
         }
       },
       {
@@ -906,7 +940,7 @@
         "parameters": [],
         "result": {
           "kind": "scalar",
-          "name": "Value"
+          "name": "Null"
         }
       },
       {
@@ -916,14 +950,14 @@
           {
             "name": "item",
             "type": {
-              "kind": "scalar",
-              "name": "Value"
+              "kind": "reference",
+              "name": "TodoList"
             }
           }
         ],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "TodoList"
         }
       },
       {
@@ -931,8 +965,8 @@
         "name": "rpcUpdate_state",
         "parameters": [],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "UpdateState"
         }
       },
       {
@@ -942,14 +976,14 @@
           {
             "name": "task",
             "type": {
-              "kind": "scalar",
-              "name": "Value"
+              "kind": "reference",
+              "name": "Task"
             }
           }
         ],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "Task"
         }
       },
       {
@@ -972,8 +1006,8 @@
           }
         ],
         "result": {
-          "kind": "scalar",
-          "name": "Value"
+          "kind": "reference",
+          "name": "Task"
         }
       }
     ],
@@ -985,10 +1019,83 @@
       {
         "fields": [
           {
-            "name": "ok",
+            "name": "version",
             "type": {
               "kind": "scalar",
               "name": "String"
+            }
+          },
+          {
+            "name": "platform",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "architecture",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "databasePath",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "configPath",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          }
+        ],
+        "name": "AppInfo"
+      },
+      {
+        "fields": [
+          {
+            "name": "format",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "version",
+            "type": {
+              "kind": "scalar",
+              "name": "Int64"
+            }
+          },
+          {
+            "name": "listCount",
+            "type": {
+              "kind": "scalar",
+              "name": "Int64"
+            }
+          },
+          {
+            "name": "taskCount",
+            "type": {
+              "kind": "scalar",
+              "name": "Int64"
+            }
+          }
+        ],
+        "name": "BackupPreview"
+      },
+      {
+        "fields": [
+          {
+            "name": "ok",
+            "type": {
+              "kind": "scalar",
+              "name": "Bool"
             }
           },
           {
@@ -1000,6 +1107,503 @@
           }
         ],
         "name": "Health"
+      },
+      {
+        "fields": [
+          {
+            "name": "text",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "dueDate",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "String"
+              },
+              "kind": "optional"
+            }
+          },
+          {
+            "name": "dueTime",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "String"
+              },
+              "kind": "optional"
+            }
+          }
+        ],
+        "name": "QuickAddParse"
+      },
+      {
+        "fields": [
+          {
+            "name": "token",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "kind",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "count",
+            "type": {
+              "kind": "scalar",
+              "name": "Int64"
+            }
+          },
+          {
+            "name": "task",
+            "type": {
+              "element": {
+                "kind": "reference",
+                "name": "Task"
+              },
+              "kind": "optional"
+            }
+          }
+        ],
+        "name": "ReminderDecision"
+      },
+      {
+        "fields": [
+          {
+            "name": "language",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "theme",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "closeToTray",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "lastSelectedListId",
+            "type": {
+              "kind": "scalar",
+              "name": "Int64"
+            }
+          },
+          {
+            "name": "databasePath",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "databaseName",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "defaultListId",
+            "type": {
+              "kind": "scalar",
+              "name": "Int64"
+            }
+          }
+        ],
+        "name": "Settings"
+      },
+      {
+        "fields": [
+          {
+            "name": "today",
+            "type": {
+              "kind": "scalar",
+              "name": "Int64"
+            }
+          },
+          {
+            "name": "planned",
+            "type": {
+              "kind": "scalar",
+              "name": "Int64"
+            }
+          },
+          {
+            "name": "all",
+            "type": {
+              "kind": "scalar",
+              "name": "Int64"
+            }
+          },
+          {
+            "name": "completed",
+            "type": {
+              "kind": "scalar",
+              "name": "Int64"
+            }
+          }
+        ],
+        "name": "SmartCounts"
+      },
+      {
+        "fields": [
+          {
+            "name": "counts",
+            "type": {
+              "kind": "reference",
+              "name": "SmartCounts"
+            }
+          },
+          {
+            "name": "lists",
+            "type": {
+              "element": {
+                "kind": "reference",
+                "name": "TodoList"
+              },
+              "kind": "list"
+            }
+          },
+          {
+            "name": "tasks",
+            "type": {
+              "element": {
+                "kind": "reference",
+                "name": "Task"
+              },
+              "kind": "list"
+            }
+          }
+        ],
+        "name": "Snapshot"
+      },
+      {
+        "fields": [
+          {
+            "name": "text",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "done",
+            "type": {
+              "kind": "scalar",
+              "name": "Bool"
+            }
+          }
+        ],
+        "name": "Subtask"
+      },
+      {
+        "fields": [
+          {
+            "name": "id",
+            "type": {
+              "kind": "scalar",
+              "name": "Int64"
+            }
+          },
+          {
+            "name": "listId",
+            "type": {
+              "kind": "scalar",
+              "name": "Int64"
+            }
+          },
+          {
+            "name": "listName",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "String"
+              },
+              "kind": "optional"
+            }
+          },
+          {
+            "name": "text",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "completed",
+            "type": {
+              "kind": "scalar",
+              "name": "Bool"
+            }
+          },
+          {
+            "name": "dueDate",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "String"
+              },
+              "kind": "optional"
+            }
+          },
+          {
+            "name": "dueTime",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "String"
+              },
+              "kind": "optional"
+            }
+          },
+          {
+            "name": "notes",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "String"
+              },
+              "kind": "optional"
+            }
+          },
+          {
+            "name": "createdAt",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "priority",
+            "type": {
+              "kind": "scalar",
+              "name": "Int64"
+            }
+          },
+          {
+            "name": "tags",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "String"
+              },
+              "kind": "list"
+            }
+          },
+          {
+            "name": "subtasks",
+            "type": {
+              "element": {
+                "kind": "reference",
+                "name": "Subtask"
+              },
+              "kind": "list"
+            }
+          },
+          {
+            "name": "url",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "String"
+              },
+              "kind": "optional"
+            }
+          }
+        ],
+        "name": "Task"
+      },
+      {
+        "fields": [
+          {
+            "name": "id",
+            "type": {
+              "kind": "scalar",
+              "name": "Int64"
+            }
+          },
+          {
+            "name": "name",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "icon",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "String"
+              },
+              "kind": "optional"
+            }
+          },
+          {
+            "name": "color",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "Int64"
+              },
+              "kind": "optional"
+            }
+          },
+          {
+            "name": "pendingCount",
+            "type": {
+              "kind": "scalar",
+              "name": "Int64"
+            }
+          }
+        ],
+        "name": "TodoList"
+      },
+      {
+        "fields": [
+          {
+            "name": "status",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "error",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "String"
+              },
+              "kind": "optional"
+            }
+          },
+          {
+            "name": "currentVersion",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "availableVersion",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "String"
+              },
+              "kind": "optional"
+            }
+          },
+          {
+            "name": "build",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "Int64"
+              },
+              "kind": "optional"
+            }
+          },
+          {
+            "name": "publishedAt",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "String"
+              },
+              "kind": "optional"
+            }
+          },
+          {
+            "name": "installer",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "String"
+              },
+              "kind": "optional"
+            }
+          },
+          {
+            "name": "sizeBytes",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "Int64"
+              },
+              "kind": "optional"
+            }
+          }
+        ],
+        "name": "UpdateCheck"
+      },
+      {
+        "fields": [
+          {
+            "name": "phase",
+            "type": {
+              "kind": "scalar",
+              "name": "String"
+            }
+          },
+          {
+            "name": "percent",
+            "type": {
+              "kind": "scalar",
+              "name": "Int64"
+            }
+          },
+          {
+            "name": "message",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "String"
+              },
+              "kind": "optional"
+            }
+          },
+          {
+            "name": "downloadedPath",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "String"
+              },
+              "kind": "optional"
+            }
+          },
+          {
+            "name": "availableVersion",
+            "type": {
+              "element": {
+                "kind": "scalar",
+                "name": "String"
+              },
+              "kind": "optional"
+            }
+          }
+        ],
+        "name": "UpdateState"
       }
     ],
     "revision": 1,

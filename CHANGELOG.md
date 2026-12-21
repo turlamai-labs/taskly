@@ -7,22 +7,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Planning workspace (#169) is now what the app opens. Views: Inbox,
+  Today, Upcoming, Anytime, Someday, Logbook and All; areas group
+  projects, projects group tasks. A task has a separate start date and
+  deadline. Daily, weekly and monthly repetition creates exactly one next
+  occurrence when one is completed; the completed one stays in the
+  Logbook. Today holds up to three focus tasks and a "Review today"
+  dialog lists what was completed, what remains and what is still in the
+  Inbox. Search also finds completed tasks. Manual order moves a task
+  within its visible group.
+- First run and recovery happen in the main window: create a database,
+  open an existing one, export a full backup, restore a backup as a new
+  database, or upgrade a closed V5 database into a separate copy. Nothing
+  is created, selected or upgraded without an explicit action; the
+  original file is kept. A new selection restarts the app.
+- Settings: close to tray, launch at login (installed builds only),
+  global capture shortcut recording, automatic update check with a
+  manual check.
+- Task details: quick schedule buttons (Today, Tomorrow, Anytime,
+  Someday) and a "More options" disclosure for repeat, priority, tags,
+  reminder time, link and subtasks.
+- Quick add keeps the date shortcuts of the previous line: a trailing
+  `@10am tomorrow` or `+1d` is parsed by the core and captures a task
+  with a deadline and reminder time; plain text captures into the current
+  view.
+- Directory storage mode (#213): experimental development-only round
+  trip between two databases. There is no user-facing sync yet.
+
 ### Changed
-- Repository (#222): the project-owned acceptance contract loses its
-  rivet-line name — `rivet-acceptance.rktd` → `acceptance.rktd`. The
-  `release-update` acceptance suite now writes its evidence record under
-  `.glaze/acceptance/` with every other suite, so CI artifacts carry it,
-  and `.rivet/` is no longer an output directory. `rivet.rktd` stays: it
-  is Rivet's project manifest, which `raco rivet schema check` and
-  `raco rivet sign-manifest` require by that name. Rivet otherwise stays
-  only where it is a real dependency: the typed RPC engine, the RPC
-  schema and the signed update feed. Stale rivet-host statements in the
-  READMEs, UPDATE.md, UX-BENCHMARKS.md and the flatpak smoke workflow are
-  corrected.
+- Repository (#222, #223): the desktop source no longer depends on the
+  former RPC framework. Glaze provides the typed RPC, the native GLZ1
+  transport and the signed update feed; `glaze.rktd` and `product.rktd`
+  replace `rivet.rktd`, `glaze-schema.json` replaces the RPC schema
+  baseline, and `taskly-acceptance.rktd` is the acceptance contract
+  (`rivet-acceptance.rktd` → `taskly-acceptance.rktd`). The
+  `release-update` acceptance suite writes its evidence record under
+  `.glaze/acceptance/` with every other suite, so CI artifacts carry it;
+  `.rivet/` is no longer an output directory. Stale former-host statements
+  in the READMEs, UPDATE.md, UX-BENCHMARKS.md and the flatpak smoke
+  workflow are corrected.
 
 ## [0.1.1] - 2026-12-21
 
 ### Added
+- V6 development host: native new-database preparation, with
+  cancellation and no automatic selection.
+- V6 planning core: verified empty database preparation without a legacy
+  source or mandatory project; activation remains explicit.
+- V6 development Glaze host: explicit native database selection and
+  copy preparation from an unbound workspace.
+- V6 development Glaze host: native two-picker recovery and offline
+  upgrade copies with source preservation and no automatic activation.
+- V6 development Glaze host: generation-guarded full SQLite snapshot
+  export through a native save picker, without page-supplied paths.
+- V6 planning candidate: opt-in persistent database selection with
+  validated restart and rollback on selection-file publication failure.
+- V6 planning candidate: validated database session switching with
+  generation-guarded requests and stale-operation rejection.
+- V6 planning candidate: non-destructive offline V5 copy upgrade with
+  exact legacy data and identity sequence checks before publication.
+- V6 planning candidate: verified full SQLite snapshot export and
+  non-overwriting recovery into a separate database path.
 - Desktop (#157): Settings → 关于 / About — app version and license,
   links to the website, manual, changelog and issue tracker, a manual
   检查更新 / Check for Updates action, the 自动检查更新 toggle and a
@@ -34,6 +80,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (https-only whitelist).
 
 ### Changed
+- V6 development Glaze workspace: restore the host-private persisted
+  database selection on startup, without implicit database creation.
+- V6 development Glaze workspace: bind candidate requests to the
+  validated database manager generation instead of a raw session.
+- V6 planning candidate (#169): skip missed recurring dates by direct civil
+  calendar calculation, retaining monthly anchors and deadline offsets.
 - Release pipeline (#80): macOS packages are Developer ID signed,
   notarized and stapled (`.app`, portable zip and DMG). A tag push without
   the signing secrets fails before packaging instead of shipping an ad-hoc
@@ -55,6 +107,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accepting test-only filesystem or report operations.
 - Shared date parsing: mixed-case AM/PM and day modifiers recognized by
   quick add now parse consistently in the CLI and desktop core.
+- V6 planning candidate: preserve valid dormant legacy reminder times in
+  migration and logical backups, without scheduling time-only reminders.
+- V6 planning candidate: opening a valid database no longer depends on
+  whether its contents fit the bounded JSON backup exchange.
 - Windows installed app (0.1.0): started from the Start menu, `Taskly.exe`
   opened a console window that kept printing `[glaze-win-webview]` lines,
   and its window had no icon (blank title-bar and task-bar button). Both

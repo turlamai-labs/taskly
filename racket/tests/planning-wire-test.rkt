@@ -1,0 +1,36 @@
+#lang racket/base
+(require db json rackunit racket/file
+         "../taskly/db.rkt" "../taskly/planning.rkt" "../taskly/planning-store.rkt"
+         "../taskly/planning-session.rkt" "../taskly/planning-wire.rkt" "../taskly/errors.rkt")
+(define root (make-temporary-file "taskly-planning-wire-~a" 'directory))
+(define path (build-path root "candidate.db"))
+(define day "2026-12-03")
+(dynamic-wind void
+ (lambda ()
+   (close-taskly-db (create-taskly-db path))
+   (define conn (sqlite3-connect #:database path #:mode 'read/write))
+   (dynamic-wind void (lambda () (migrate-planning-candidate! conn)) (lambda () (disconnect conn)))
+   (define s (open-planning-session path))
+   (dynamic-wind void
+    (lambda ()
+      (define id (planning-command! s 'create-task "Draft" (task-plan 'inbox #f #f 'none #f) #f))
+      (define draft (hasheq 'title "Review" 'project 'null
+                            'plan (plan->json (task-plan 'dated day "2026-12-05" 'weekly #f))
+                            'notes "notes" 'priority 3 'tags '("work")
+                            'subtasks (list (hasheq 'text "test" 'done #t))
+                            'url "https://example.org" 'dueTime "09:30"))
+      (define saved (planning-json-save! s id (string->jsexpr (jsexpr->string draft))))
+      (check-equal? saved (planning-json-read s id))
+      (check-equal? (hash-ref saved 'title) "Review")
+      (check-equal? (hash-ref saved 'subtasks) (hash-ref draft 'subtasks))
+      (check-equal? (hash-ref saved 'dueTime) "09:30")
+      (check-false (hash-ref saved 'completed))
+      (check-exn exn:fail:taskly? (lambda () (planning-json-save! s id (hash-set draft 'completed #t))))
+      (check-exn exn:fail:taskly? (lambda () (planning-json-save! s id (hash-set draft 'project 999))))
+      (check-exn exn:fail:taskly? (lambda () (planning-json-save! s id (hash-set draft 'dueTime "25:00"))))
+      (check-equal? (planning-json-read s id) saved)
+      (define state (snapshot->json (planning-snapshot s day)))
+      (check-equal? (hash-ref (car (hash-ref state 'tasks)) 'id) id)
+      (check-equal? state (string->jsexpr (jsexpr->string state))))
+    (lambda () (close-planning-session! s))))
+ (lambda () (delete-directory/files root)))

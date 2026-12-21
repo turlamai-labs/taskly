@@ -1,20 +1,12 @@
 #!/usr/bin/env python3
-"""Generate packages/core/src/rpc.ts from rivet-schema.json (#141).
-
-rivet-schema.json is the single source of the RPC contract. This generator
-emits the web-side typed client: one interface per record (camelCase DTO
-keys), one typed async function per RPC. The Racket adapter
-(backend/wire-codec.rkt) reads the same file for the wire conversion, and
-scripts/check-rpc-surface.py gates the glaze route surface against it —
-regenerate with `pnpm gen:rpc` after any schema change and review the diff.
-"""
+"""Generate the typed Taskly client from the Glaze schema baseline."""
 import json
 import pathlib
 import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SCHEMA = ROOT / "rivet-schema.json"
+SCHEMA = ROOT / "glaze-schema.json"
 OUT = ROOT / "packages" / "core" / "src" / "rpc.ts"
 
 
@@ -30,30 +22,36 @@ def ts_type(t: dict) -> str:
             "String": "string",
             "Int64": "number",
             "Bool": "boolean",
-            "Void": "null",
-            "Any": "unknown",
+            "Null": "null",
+            "Value": "unknown",
         }[t["name"]]
     if kind == "optional":
         return f"{ts_type(t['element'])} | null"
     if kind == "list":
         return f"Array<{ts_type(t['element'])}>"
-    if kind == "record":
+    if kind == "reference":
         return t["name"]
     raise SystemExit(f"unsupported type kind: {kind}")
 
 
 def main() -> None:
-    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))["schema"]
+    rpcs = [
+        {"name": c["name"][3:4].lower() + c["name"][4:],
+         "arguments": c["parameters"], "result": c["result"]}
+        for c in schema["commands"] if c["name"].startswith("rpc")
+    ]
+    records = [r for r in schema["records"] if r["name"] != "Health"]
     lines = [
-        "// Generated from rivet-schema.json by scripts/gen-rpc-types.py — do not edit.",
+        "// Generated from glaze-schema.json by scripts/gen-rpc-types.py — do not edit.",
         "// Regenerate: pnpm gen:rpc (review the diff; the schema is the single source).",
         "",
         "import { apiPost } from './bridge';",
         "",
-        "// ---- records (camelCase DTOs; field order on the wire is the schema's) ----",
+        "// ---- records (camelCase DTOs from Glaze) ----",
         "",
     ]
-    for rec in schema["records"]:
+    for rec in records:
         lines.append(f"export interface {rec['name']} {{")
         for f in rec["fields"]:
             lines.append(f"  {camel(f['name'])}: {ts_type(f['type'])};")
@@ -62,14 +60,14 @@ def main() -> None:
 
     lines.append("// ---- RPC surface ----")
     lines.append("")
-    names = sorted(r["name"] for r in schema["rpcs"])
+    names = sorted(r["name"] for r in rpcs)
     lines.append("export const RPC_NAMES = [")
     for n in names:
         lines.append(f"  '{n}',")
     lines.append("] as const;")
     lines.append("")
 
-    for rpc in sorted(schema["rpcs"], key=lambda r: r["name"]):
+    for rpc in sorted(rpcs, key=lambda r: r["name"]):
         name = rpc["name"]
         fn = camel(name)
         args = rpc["arguments"]
@@ -86,9 +84,9 @@ def main() -> None:
             params.append(f"{key}: {ty}")
             body.append(f"{key}: {key} ?? null" if optional else key)
         result = ts_type(rpc["result"])
-        ret = "Promise<void>" if rpc["result"] == {"kind": "scalar", "name": "Void"} else f"Promise<{result}>"
+        ret = "Promise<void>" if rpc["result"] == {"kind": "scalar", "name": "Null"} else f"Promise<{result}>"
         lines.append(f"export function {fn}({', '.join(params)}): {ret} {{")
-        if rpc["result"]["kind"] == "scalar" and rpc["result"]["name"] == "Void":
+        if rpc["result"]["kind"] == "scalar" and rpc["result"]["name"] == "Null":
             lines.append(f"  return apiPost<null>('api/rpc/{name}', {{ {', '.join(body)} }}).then(() => undefined);")
         else:
             lines.append(f"  return apiPost<{result}>('api/rpc/{name}', {{ {', '.join(body)} }});")
@@ -96,7 +94,7 @@ def main() -> None:
         lines.append("")
 
     OUT.write_text("\n".join(lines), encoding="utf-8", newline="\n")
-    print(f"generated {OUT.relative_to(ROOT)}: {len(schema['records'])} records, {len(names)} RPCs")
+    print(f"generated {OUT.relative_to(ROOT)}: {len(records)} records, {len(names)} RPCs")
 
 
 if __name__ == "__main__":

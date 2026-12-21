@@ -2,14 +2,8 @@
 
 ;; Taskly glaze backend (#141) — the single web UI's backend adapter.
 ;;
-;; The Racket engine (racket/taskly) is unchanged: this module loads the
-;; production backend, drives it over real in-process RVT1 frames
-;; (backend/rvt1.rkt) and exposes every registered RPC 1:1 as a typed
-;; glaze route. rivet-schema.json remains the single source of the RPC
-;; contract — backend/wire-codec.rkt converts camelCase JSON DTOs to the
-;; schema's field-ordered wire values and back, and
-;; scripts/check-rpc-surface.py gates this route surface against it.
-;;
+;; Glaze routes call business handlers directly, without a pipe or handshake.
+;; DTO conversion is migrated separately.
 ;; Run:  pnpm --filter @taskly/desktop build   (once)
 ;;       racket backend/main.rkt
 ;; Dev:  raco glaze dev  /  TASKLY_TRANSPORT=http for the HTTP adapter.
@@ -32,19 +26,17 @@
          racket/port
          json
          "../racket/taskly/config.rkt" ; read-config / config-language (host prefs)
+         (only-in "../racket/taskly/paths.rkt" taskly-directory
+                  product-planning-selection-file product-planning-lease-root)
          "../racket/taskly/version.rkt"
-         ;; Static require: registration happens at load time AND raco exe
-         ;; embeds the engine for packaged builds (a runtime dynamic-require
-         ;; cannot resolve source paths inside the distribution).
+         ;; Static require embeds the business functions in packaged builds.
          (prefix-in engine: "../racket/taskly/backend.rkt")
-         "rvt1.rkt"
-         "wire-codec.rkt")
+         "business-api.rkt"
+         "planning-reminder-delivery.rkt")
 
 ;; The route list schema tooling reads (glaze.rktd points here).
-;; start-engine! wires the codec to the in-process RVT1 transport — the
-;; app entry and the real-window verifier both call it; schema checks
-;; load this module without starting anything.
-(provide api start-engine!
+;; The route schema can load without starting a window.
+(provide api start-engine! start-product-engine!
          event-bus
          install-host! host-teardown!
          host-open-capture! host-capture-window host-shortcut-registered?
@@ -58,41 +50,127 @@
 ;; The engine publishes `changed` on every mutation (publish! in
 ;; racket/taskly/backend.rkt); relay it onto the glaze bus so both the
 ;; native GLZ1 carrier and the HTTP SSE endpoint push it to every window.
-;; Payloads must be JSON-serializable: the engine DTO can carry #<void>
-;; for unset optionals, which would kill an SSE connection mid-stream, so
-;; normalize recursively (void → null) before broadcasting.
-(define (json-safe v)
-  (cond
-    [(void? v) 'null]
-    [(hash? v)
-     (for/hash ([(k val) (in-hash v)])
-       (values (if (symbol? k) k (json-safe k)) (json-safe val)))]
-    [(list? v) (map json-safe v)]
-    [(pair? v) (cons (json-safe (car v)) (json-safe (cdr v)))]
-    [else v]))
-(set-event-handler!
- (lambda (payload)
-   (bus-broadcast! bus 'changed (json-safe payload))))
+(engine:set-change-handler!
+ (lambda (_snapshot)
+   (bus-broadcast! bus 'changed 'null)))
+;; Same authenticated carrier and path-free invalidation as V5.
+(set-planning-change-handler!
+ (lambda () (bus-broadcast! bus 'changed 'null)))
 
-;; ---- typed RPC surface (1:1 with rivet-schema.json) ----------------------
-;; Structured DTOs (records/lists) ride GValue at the transport boundary;
-;; their shapes are enforced by the schema-driven codec, and the surface
-;; gate keeps names/arity/scalar types aligned with rivet-schema.json.
+;; ---- Glaze native business record declarations --------------------
+(define TAppInfo
+  (grecord "AppInfo"
+           "version" GString
+           "platform" GString
+           "architecture" GString
+           "databasePath" GString
+           "configPath" GString))
+
+(define TBackupPreview
+  (grecord "BackupPreview"
+           "format" GString
+           "version" GInt64
+           "listCount" GInt64
+           "taskCount" GInt64))
+
+(define TQuickAddParse
+  (grecord "QuickAddParse"
+           "text" GString
+           "dueDate" (goptional GString)
+           "dueTime" (goptional GString)))
+
+(define TSubtask
+  (grecord "Subtask"
+           "text" GString
+           "done" GBool))
+
+(define TTask
+  (grecord "Task"
+           "id" GInt64
+           "listId" GInt64
+           "listName" (goptional GString)
+           "text" GString
+           "completed" GBool
+           "dueDate" (goptional GString)
+           "dueTime" (goptional GString)
+           "notes" (goptional GString)
+           "createdAt" GString
+           "priority" GInt64
+           "tags" (glist GString)
+           "subtasks" (glist TSubtask)
+           "url" (goptional GString)))
+
+(define TReminderDecision
+  (grecord "ReminderDecision"
+           "token" GString
+           "kind" GString
+           "count" GInt64
+           "task" (goptional TTask)))
+
+(define TSettings
+  (grecord "Settings"
+           "language" GString
+           "theme" GString
+           "closeToTray" GString
+           "lastSelectedListId" GInt64
+           "databasePath" GString
+           "databaseName" GString
+           "defaultListId" GInt64))
+
+(define TSmartCounts
+  (grecord "SmartCounts"
+           "today" GInt64
+           "planned" GInt64
+           "all" GInt64
+           "completed" GInt64))
+
+(define TTodoList
+  (grecord "TodoList"
+           "id" GInt64
+           "name" GString
+           "icon" (goptional GString)
+           "color" (goptional GInt64)
+           "pendingCount" GInt64))
+
+(define TSnapshot
+  (grecord "Snapshot"
+           "counts" TSmartCounts
+           "lists" (glist TTodoList)
+           "tasks" (glist TTask)))
+
+(define TUpdateCheck
+  (grecord "UpdateCheck"
+           "status" GString
+           "error" (goptional GString)
+           "currentVersion" GString
+           "availableVersion" (goptional GString)
+           "build" (goptional GInt64)
+           "publishedAt" (goptional GString)
+           "installer" (goptional GString)
+           "sizeBytes" (goptional GInt64)))
+
+(define TUpdateState
+  (grecord "UpdateState"
+           "phase" GString
+           "percent" GInt64
+           "message" (goptional GString)
+           "downloadedPath" (goptional GString)
+           "availableVersion" (goptional GString)))
 
 (define-api-routes api
   ;; health
-  [(POST "api/health" #:returns (grecord "Health" "ok" GString "version" GString))
+  [(POST "api/health" #:returns (grecord "Health" "ok" GBool "version" GString))
    (health)
    (hasheq 'ok #t 'version app-version)]
 
   ;; database lifecycle
-  [(POST "api/rpc/open_database" #:returns GValue)
+  [(POST "api/rpc/open_database" #:returns TSnapshot)
    (openDatabase [path GString])
    (rpc/json "open_database" (hasheq 'path path))]
-  [(POST "api/rpc/create_database" #:returns GValue)
+  [(POST "api/rpc/create_database" #:returns TSnapshot)
    (createDatabase [folder GString] [name GString])
    (rpc/json "create_database" (hasheq 'folder folder 'name name))]
-  [(POST "api/rpc/migrate_database" #:returns GValue)
+  [(POST "api/rpc/migrate_database" #:returns TSnapshot)
    (migrateDatabase [folder GString])
    ;; Actionable collision refusal before any write (PRODUCT-SPEC §6):
    ;; the engine's copy failure would surface as a raw internal error.
@@ -100,7 +178,7 @@
    (when (file-exists? target)
      (bad-param (format "target folder already holds a database: ~a" (path->string target))))
    (rpc/json "migrate_database" (hasheq 'folder folder))]
-  [(POST "api/rpc/close_database" #:returns GValue)
+  [(POST "api/rpc/close_database" #:returns GNull)
    (closeDatabase)
    (rpc/json "close_database" (hasheq))]
   [(POST "api/rpc/default_database" #:returns GString)
@@ -108,39 +186,39 @@
    (rpc/json "default_database" (hasheq))]
 
   ;; snapshot / tasks
-  [(POST "api/rpc/load_snapshot" #:returns GValue)
+  [(POST "api/rpc/load_snapshot" #:returns TSnapshot)
    (loadSnapshot [view GString] [listId (goptional GInt64)] [showCompleted GBool])
    (rpc/json "load_snapshot"
              (hasheq 'view view 'listId listId 'showCompleted showCompleted))]
-  [(POST "api/rpc/add_task" #:returns GValue)
+  [(POST "api/rpc/add_task" #:returns TTask)
    (addTask [text GString] [listId (goptional GInt64)]
             [dueDate (goptional GString)] [dueTime (goptional GString)]
             [notes (goptional GString)])
    (rpc/json "add_task"
              (hasheq 'text text 'listId listId 'dueDate dueDate
                      'dueTime dueTime 'notes notes))]
-  [(POST "api/rpc/update_task" #:returns GValue)
-   (updateTask [task GValue])
+  [(POST "api/rpc/update_task" #:returns TTask)
+   (updateTask [task TTask])
    (rpc/json "update_task" (hasheq 'task task))]
-  [(POST "api/rpc/update_task_text" #:returns GValue)
+  [(POST "api/rpc/update_task_text" #:returns TTask)
    (updateTaskText [id GInt64] [text GString])
    (rpc/json "update_task_text" (hasheq 'id id 'text text))]
-  [(POST "api/rpc/set_completed" #:returns GValue)
+  [(POST "api/rpc/set_completed" #:returns TTask)
    (setCompleted [id GInt64] [completed GBool])
    (rpc/json "set_completed" (hasheq 'id id 'completed completed))]
   [(POST "api/rpc/delete_task" #:returns GBool)
    (deleteTask [id GInt64])
    (rpc/json "delete_task" (hasheq 'id id))]
-  [(POST "api/rpc/search_tasks" #:returns GValue)
+  [(POST "api/rpc/search_tasks" #:returns (glist TTask))
    (searchTasks [keyword GString])
    (rpc/json "search_tasks" (hasheq 'keyword keyword))]
 
   ;; lists
-  [(POST "api/rpc/create_list" #:returns GValue)
+  [(POST "api/rpc/create_list" #:returns TTodoList)
    (createList [name GString] [icon (goptional GString)] [color (goptional GInt64)])
    (rpc/json "create_list" (hasheq 'name name 'icon icon 'color color))]
-  [(POST "api/rpc/update_list" #:returns GValue)
-   (updateList [item GValue])
+  [(POST "api/rpc/update_list" #:returns TTodoList)
+   (updateList [item TTodoList])
    (rpc/json "update_list" (hasheq 'item item))]
   [(POST "api/rpc/delete_list" #:returns GBool)
    (deleteList [id GInt64])
@@ -150,12 +228,12 @@
   [(POST "api/rpc/parse_due" #:returns GString)
    (parseDue [expression GString])
    (rpc/json "parse_due" (hasheq 'expression expression))]
-  [(POST "api/rpc/parse_quick_add" #:returns GValue)
+  [(POST "api/rpc/parse_quick_add" #:returns TQuickAddParse)
    (parseQuickAdd [text GString])
    (rpc/json "parse_quick_add" (hasheq 'text text))]
 
   ;; reminders
-  [(POST "api/rpc/reminder_decisions" #:returns GValue)
+  [(POST "api/rpc/reminder_decisions" #:returns (glist TReminderDecision))
    (reminderDecisions [startup GBool])
    (rpc/json "reminder_decisions" (hasheq 'startup startup))]
   [(POST "api/rpc/acknowledge_reminder" #:returns GBool)
@@ -163,10 +241,10 @@
    (rpc/json "acknowledge_reminder" (hasheq 'token token 'phase phase))]
 
   ;; settings
-  [(POST "api/rpc/get_settings" #:returns GValue)
+  [(POST "api/rpc/get_settings" #:returns TSettings)
    (getSettings)
    (rpc/json "get_settings" (hasheq))]
-  [(POST "api/rpc/set_setting" #:returns GValue)
+  [(POST "api/rpc/set_setting" #:returns TSettings)
    (setSetting [key GString] [value GString])
    (rpc/json "set_setting" (hasheq 'key key 'value value))]
   [(POST "api/rpc/get_setting" #:returns GString)
@@ -177,24 +255,24 @@
   [(POST "api/rpc/export_backup" #:returns GInt64)
    (exportBackup [path GString])
    (rpc/json "export_backup" (hasheq 'path path))]
-  [(POST "api/rpc/preview_backup" #:returns GValue)
+  [(POST "api/rpc/preview_backup" #:returns TBackupPreview)
    (previewBackup [path GString])
    (rpc/json "preview_backup" (hasheq 'path path))]
-  [(POST "api/rpc/restore_backup" #:returns GValue)
+  [(POST "api/rpc/restore_backup" #:returns TSnapshot)
    (restoreBackup [path GString])
    (rpc/json "restore_backup" (hasheq 'path path))]
 
   ;; updates
-  [(POST "api/rpc/check_updates" #:returns GValue)
+  [(POST "api/rpc/check_updates" #:returns TUpdateCheck)
    (checkUpdates)
    (rpc/json "check_updates" (hasheq))]
-  [(POST "api/rpc/start_download" #:returns GValue)
+  [(POST "api/rpc/start_download" #:returns GNull)
    (startDownload)
    (rpc/json "start_download" (hasheq))]
-  [(POST "api/rpc/update_state" #:returns GValue)
+  [(POST "api/rpc/update_state" #:returns TUpdateState)
    (updateState)
    (rpc/json "update_state" (hasheq))]
-  [(POST "api/rpc/app_info" #:returns GValue)
+  [(POST "api/rpc/app_info" #:returns TAppInfo)
    (appInfo)
    (rpc/json "app_info" (hasheq))]
 
@@ -244,6 +322,25 @@
    (define wv (unbox capture-wv))
    (when (and wv (not (webview-closed? wv))) (webview-close wv))
    #t]
+
+  ;; Uses the existing authenticated Glaze carrier and persistent worker.
+  ;; Product reminders are exclusively polled by the host, not a page.
+  [(POST "api/host/planning_candidate" #:returns GValue)
+   (planningCandidate [method GString] [args GValue])
+   (cond
+     [(equal? method "export-snapshot") (host-planning-export! args)]
+     [(equal? method "recover-copy") (host-planning-copy! 'recover args)]
+     [(equal? method "upgrade-copy") (host-planning-copy! 'upgrade args)]
+     [(equal? method "select-database") (host-planning-select! args)]
+     [(equal? method "prepare-new") (host-planning-new! args)]
+     [(and (product-worker?) (member method '("reminders" "reminder-ack")))
+      (bad-param "Product reminder delivery is host-owned.")]
+     [else
+      (define result (planning-candidate/json method args))
+      (when (and (equal? method "startup-activate")
+                 (equal? (hash-ref result 'mode #f) "active"))
+        (wake-product-reminders!))
+      result])]
 
   ;; ---- acceptance harness gate (#141 slice 5) ------------------------
   ;; The web UI carries an in-page journey harness (#e2e) because glaze
@@ -370,7 +467,9 @@
 ;; alive; =0 quits (the engine setting is the single source).
 (define (main-close!)
   (set-box! main-wv #f)
-  (when (equal? (config-close-to-tray (read-config)) "0")
+  ;; Do not leave an invisible product process with no tray restore path.
+  (when (or (equal? (config-close-to-tray (read-config)) "0")
+            (and (product-worker?) (not (host-tray-live?))))
     (with-host-app (lambda () (app-quit! (unbox host-app))))))
 
 ;; The global-hotkey quick-capture popup: a second, small web window on
@@ -394,19 +493,33 @@
 
 ;; Register (or clear) the OS accelerator recorded in config. Returns the
 ;; canonical form so the settings sheet can display what the OS accepted.
+(define shortcut-lock (make-semaphore 1))
 (define (host-apply-shortcut! accelerator)
-  (hotkey-unregister-all!)
-  (set-box! registered-hk #f)
-  (cond
-    [(or (string=? accelerator "") (string=? accelerator "disabled"))
-     (hasheq 'ok #t 'accelerator "")]
-    [else
-     (define hk (string->hotkey accelerator))
-     (unless hk (bad-param (format "accelerator: invalid accelerator ~v" accelerator)))
-     (define ok (hotkey-register! hk host-open-capture!))
-     (unless ok (bad-param (format "accelerator already in use: ~a" (hotkey->string hk))))
-     (set-box! registered-hk hk)
-     (hasheq 'ok #t 'accelerator (hotkey->string hk))]))
+  (call-with-semaphore
+   shortcut-lock
+   (lambda ()
+     (define old (unbox registered-hk))
+     (cond
+       [(or (string=? accelerator "") (string=? accelerator "disabled"))
+        (when (and old (hotkey-registered? old))
+          (unless (hotkey-unregister! old)
+            (bad-param "Could not unregister the current shortcut.")))
+        (set-box! registered-hk #f)
+        (hasheq 'ok #t 'accelerator "")]
+       [else
+        ;; Validate and acquire before disturbing a working accelerator.
+        (define hk (string->hotkey accelerator))
+        (unless hk (bad-param (format "accelerator: invalid accelerator ~v" accelerator)))
+        (unless (and old (hotkey=? old hk) (hotkey-registered? old))
+          (unless (hotkey-register! hk host-open-capture!)
+            (bad-param (format "accelerator already in use or unavailable: ~a" (hotkey->string hk))))
+          (when (and old (not (hotkey=? old hk)) (hotkey-registered? old))
+            (unless (hotkey-unregister! old)
+              (unless (hotkey-unregister! hk)
+                (log-warning "Could not roll back replacement shortcut."))
+              (bad-param "Could not replace the current shortcut."))))
+        (set-box! registered-hk hk)
+        (hasheq 'ok #t 'accelerator (hotkey->string hk))]))))
 
 (define (host-shortcut-registered?)
   (define hk (unbox registered-hk))
@@ -430,7 +543,8 @@
 ;; In-page journey reports + the few filesystem probes the database
 ;; lifecycle scenarios need (missing-file recovery, invalid backup).
 ;; Everything here refuses to run unless TASKLY_E2E=1.
-(define (e2e-enabled?) (equal? (getenv "TASKLY_E2E") "1"))
+(define (e2e-enabled?)
+  (and (not (product-worker?)) (equal? (getenv "TASKLY_E2E") "1")))
 (define e2e-reports (box '()))
 (define e2e-next-pick (box #f))
 
@@ -438,15 +552,106 @@
 ;; stage_pick) answers the next pick so the dialog flow runs end-to-end
 ;; without an OS modal; production always opens the real picker.
 (define (consume-staged-pick!)
-  (define p (unbox e2e-next-pick))
-  (set-box! e2e-next-pick #f)
-  p)
+  (define p (and (e2e-enabled?) (unbox e2e-next-pick)))
+  (cond
+    [(pair? p)
+     (set-box! e2e-next-pick (and (pair? (cdr p)) (cdr p)))
+     (car p)]
+    [else (set-box! e2e-next-pick #f) p]))
 (define (host-pick-folder title)
   (or (and (e2e-enabled?) (consume-staged-pick!))
       (pick-folder #:title title)))
 (define (host-pick-file title filters)
   (or (and (e2e-enabled?) (consume-staged-pick!))
       (pick-file #:title title #:filters filters)))
+
+;; Same route signature; the destination is chosen only by the native
+;; host. The worker is not blocked waiting on the OS dialog.
+(define (planning-file-generation args)
+  (unless (product-worker?) (require-e2e!))
+  (unless (and (hash? args) (= (hash-count args) 2)
+               (hash-has-key? args 'generation)
+               (let ([payload (hash-ref args 'payload #f)])
+                 (and (hash? payload) (zero? (hash-count payload)))))
+    (bad-param "Expected planning generation and empty file-operation payload."))
+  (hash-ref args 'generation))
+
+(define (host-planning-export! args)
+  (define generation (planning-file-generation args))
+  (planning-candidate-export! generation)
+  (define target
+    (or (consume-staged-pick!)
+        (save-file-dialog
+         #:title (if (equal? (config-language (read-config)) "zh")
+                     "保存数据库备份" "Save database snapshot")
+         #:default-name "taskly-snapshot.sqlite"
+         #:filters '())))
+  (cond
+    [(not (path-string? target)) (hasheq 'status "cancelled")]
+    [else
+     (planning-candidate-export! generation target)
+     (hasheq 'status "exported")]))
+
+;; Choosing a source and a new destination is deliberately separate
+;; from activation. The user keeps both original and current database.
+(define (host-planning-copy! kind args)
+  (define generation (planning-file-generation args))
+  (planning-candidate-copy-check! generation)
+  (define zh? (equal? (config-language (read-config)) "zh"))
+  (define upgrade? (eq? kind 'upgrade))
+  (define source
+    (host-pick-file
+     (if upgrade?
+         (if zh? "选择已关闭的 V5 数据库" "Choose a closed V5 database")
+         (if zh? "选择独立数据库备份" "Choose a standalone database snapshot"))
+     '()))
+  (cond
+    [(not (path-string? source)) (hasheq 'status "cancelled")]
+    [else
+     (define target
+       (or (consume-staged-pick!)
+           (save-file-dialog
+            #:title (if upgrade?
+                        (if zh? "保存升级后的新副本" "Save upgraded database copy")
+                        (if zh? "恢复为新数据库" "Restore to a new database"))
+            #:default-name (if upgrade? "taskly-upgraded.sqlite" "taskly-recovered.sqlite")
+            #:filters '())))
+     (cond
+       [(not (path-string? target)) (hasheq 'status "cancelled")]
+       [else
+        (planning-candidate-prepare-copy! generation kind source target)
+        (hasheq 'status "prepared")])]))
+
+(define (host-planning-select! args)
+  (define generation (planning-file-generation args))
+  (planning-candidate-select! generation)
+  (define target
+    (host-pick-file
+     (if (equal? (config-language (read-config)) "zh")
+         "打开 V6 数据库" "Open V6 database")
+     '()))
+  (if (path-string? target)
+      (let ([state (planning-candidate-select! generation target)])
+        (wake-product-reminders!)
+        (hasheq 'status "selected" 'generation (hash-ref state 'generation)))
+      (hasheq 'status "cancelled")))
+
+;; New databases are prepared, not implicitly selected.
+(define (host-planning-new! args)
+  (define generation (planning-file-generation args))
+  (planning-candidate-prepare-new! generation)
+  (define target
+    (or (consume-staged-pick!)
+        (save-file-dialog
+         #:title (if (equal? (config-language (read-config)) "zh")
+                     "创建新数据库" "Create new database")
+         #:default-name "taskly.sqlite"
+         #:filters '())))
+  (cond
+    [(not (path-string? target)) (hasheq 'status "cancelled")]
+    [else
+     (planning-candidate-prepare-new! generation target)
+     (hasheq 'status "prepared")]))
 
 (define (require-e2e!)
   (unless (e2e-enabled?) (bad-param "e2e harness disabled (set TASKLY_E2E=1)")))
@@ -471,6 +676,17 @@
      ;; instead of opening an OS modal (headless runners cannot click one).
      (set-box! e2e-next-pick path)
      (hasheq 'exists #t)]
+    [(string=? op "stage_pick_cancel")
+     ;; A non-path sentinel short-circuits the native modal exactly once.
+     ;; Only the gated test harness can stage it.
+     (set-box! e2e-next-pick 'cancelled)
+     (hasheq 'exists #t)]
+    [(string=? op "stage_pick_pair")
+     ;; Two native selections, consumed once in order by the verifier.
+     (unless (and (non-empty-string? path) (non-empty-string? data))
+       (bad-param "Two staged paths are required."))
+     (set-box! e2e-next-pick (list path data))
+     (hasheq 'exists #t)]
     [(string=? op "unlink")
      (with-handlers ([exn:fail? (lambda (_) (void))]) (delete-file path))
      (hasheq 'exists (file-exists? path))]
@@ -483,12 +699,56 @@
      (hasheq 'exists (file-exists? data))]
     [else (bad-param (format "e2e_fs: unknown op ~v" op))]))
 
+;; Product reminder timer is independent of page visibility and the
+;; window count. Native notification work never holds the business worker.
+(define reminder-wake (make-semaphore 0))
+(define reminder-stop (box #f))
+(define reminder-thread (box #f))
+(define reminder-custodian (box #f))
+(define (wake-product-reminders!)
+  (when (product-worker?) (semaphore-post reminder-wake)))
+(define (start-product-reminders!)
+  (when (and (product-worker?) (not (unbox reminder-thread)))
+    (set-box! reminder-stop #f)
+    (define owner (make-custodian))
+    (set-box! reminder-custodian owner)
+    (define tick
+      (make-planning-reminder-tick
+       planning-candidate/json
+       (lambda (title body) (notify! title body))
+       (lambda () (config-language (read-config)))))
+    (set-box! reminder-thread
+              (parameterize ([current-custodian owner])
+                (thread
+                 (lambda ()
+                   (let loop ()
+                     (unless (unbox reminder-stop)
+                       (with-handlers ([exn:fail? (lambda (_) (log-warning "Planning reminder poll failed."))])
+                         (tick))
+                       (unless (unbox reminder-stop)
+                         (sync/timeout 60 reminder-wake)
+                         ;; Collapse redundant activation wakeups.
+                         (let drain ()
+                           (when (semaphore-try-wait? reminder-wake) (drain)))
+                         (loop))))))))))
+(define (stop-product-reminders!)
+  (define running (unbox reminder-thread))
+  (when running
+    (set-box! reminder-stop #t)
+    (semaphore-post reminder-wake)
+    ;; Do not block shutdown indefinitely on an OS notification command.
+    (sync/timeout 3 running)
+    (custodian-shutdown-all (unbox reminder-custodian))
+    (set-box! reminder-thread #f)
+    (set-box! reminder-custodian #f)))
+
 ;; Called from #:on-ready (app entry and verifier): remember the window,
 ;; install the tray and register the recorded accelerator.
 (define (install-host! wv url)
   (set-box! main-wv wv)
   (set-box! base-url url)
   (set-box! host-app (current-app))
+  (start-product-reminders!)
   (define strings (host-strings))
   (when (tray-supported?)
     (with-handlers ([exn:fail? (lambda (_) (void))]) ; tray loss never blocks startup
@@ -510,21 +770,34 @@
     (host-apply-shortcut! (config-ref (read-config) "global-quick-add" ""))))
 
 (define (host-teardown!)
+  (stop-product-reminders!)
+  (close-planning-candidate!)
   (hotkey-unregister-all!)
   (define t (unbox tray-handle))
   (when t (with-handlers ([exn:fail? (lambda (_) (void))]) (tray-close t)))
   (set-box! tray-handle #f))
 
-(define engine-started? #f)
+;; Only trusted host code can choose the worker owner. The default main
+;; module still uses legacy; a second call must not hide a mode mismatch.
+(define (start-engine! #:database-owner [owner 'legacy])
+  (start-business-worker! #:database-owner owner))
 
-(define (start-engine!)
-  (unless engine-started?
-    (set-rvt1-call! rvt1-call)
-    (start-rvt1!)
-    (set! engine-started? #t)))
+;; Trusted entry for the product-mode verifier and eventual desktop cutover.
+;; Never set TASKLY_E2E. Selection/lease paths are independent of overrides.
+(define (start-product-engine!)
+  (define dir (path->complete-path (taskly-directory)))
+  (when (link-exists? dir) (error 'taskly "Invalid product data directory."))
+  (make-directory* dir)
+  (start-business-worker! #:database-owner 'planning
+                          #:product-config (list (product-planning-selection-file)
+                                                 (product-planning-lease-root))))
 
+;; Product entry: the packaged app runs the planning worker with the
+;; fixed application-home selection and lease paths. The legacy store is
+;; reachable only through the explicit legacy ownership the verifier and
+;; the V5 upgrade copy use; the packaged entry never selects it.
 (module+ main
-  (start-engine!)
+  (start-product-engine!)
 
   ;; TASKLY_TRANSPORT=http switches to the explicit dev adapter; the
   ;; production shape is the native GLZ1 carrier (no loopback TCP).
