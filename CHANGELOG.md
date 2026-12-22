@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-22
 
 ### Removed
 - The 0.1.x–0.2.x list engine, its command line (`list`, `add`, `done`,
@@ -21,12 +21,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Specs and guides describe only the current product: CLI-SPEC.md,
   DATA-FORMAT.md, PRODUCT-SPEC.md §13, ARCHITECTURE.md, AGENTS.md,
   READMEs and user guides.
-- Experimental sync store (#213): projects now carry a stable identity
-  as a second entity kind. Revisions have `kind` and `entity` instead of
-  `task`; tasks reference their project by that identity, project
-  create/rename/delete are captured, deletion detaches tasks on every
-  device, and concurrent renames are explicit conflicts. Development
-  only; no user-facing sync yet.
+
+### Changed
+- **Every planning database now records revisions** (#213, #228). Each
+  change to a task, project, day's focus list or the manual order is an
+  immutable revision stored in the same SQLite file and committed in the
+  same transaction as the change. The schema is `user_version 7`
+  (`application_id 1414744651`); databases written by 0.3.0 are not
+  opened — export a backup first and restore it into a new database.
+- **Directory exchange** moves revisions between devices through a
+  folder: `planning sync-bind|sync-publish|sync-receive --directory ROOT`
+  on the command line, and `sync/outbox`, `sync/state`, `sync/conflicts`,
+  `sync/import`, `sync/resolve` on the wire. Concurrent edits of one
+  entity are an explicit conflict; the user picks one side, the other
+  devices apply that choice. Deleting a task or project, completing a
+  repeating task, undoing a deletion and deleting a project with its
+  tasks all travel as revisions.
+- Restoring a backup starts a new revision identity space so other
+  devices see the restored items as new entities.
+- Task notes are limited to 262144 characters so one revision always
+  fits the 1 MiB transport limit. Backup validation applies the same
+  limit.
+- The separate experimental sync store, its command adapter and its
+  tests are removed; `sync.rkt` replaces `sync-planning.rkt`. Specs:
+  `SYNC-REVISIONS.md` rewritten, `DATA-FORMAT.md` and `CLI-SPEC.md`
+  updated.
+- Not built yet: server mode, a conflict user interface, history
+  compaction.
 
 ## [0.3.0] - 2026-12-21
 

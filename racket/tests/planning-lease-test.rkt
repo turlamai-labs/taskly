@@ -51,8 +51,8 @@
    ;; The lease must be held for the SQLite session's entire lifetime.
    (define database (build-path root "prepared.sqlite"))
    (define foreign (build-path root "foreign.sqlite"))
-   (prepare-empty-v6! database)
-   (prepare-empty-v6! foreign)
+   (prepare-empty-database! database)
+   (prepare-empty-database! foreign)
    (let ([conn (sqlite3-connect #:database foreign #:mode 'read/write)])
      (dynamic-wind (lambda () (query-exec conn "PRAGMA user_version = 5"))
                    void (lambda () (disconnect conn))))
@@ -111,7 +111,7 @@
    (define next-db (build-path root "next.sqlite"))
    (define recovered (build-path root "recovered.sqlite"))
    (define metadata (build-path root "selection.json"))
-   (prepare-empty-v6! next-db)
+   (prepare-empty-database! next-db)
    (define m (make-planning-manager #:selection-file metadata #:lease-root locks))
    (define blocker (make-planning-manager #:lease-root locks))
    (dynamic-wind void

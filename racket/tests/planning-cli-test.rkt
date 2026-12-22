@@ -67,7 +67,7 @@
      (check-true (file-exists? recovered))
      (reject 4 (list "recover" (path->string missing)) (db missing))
      ;; A file that is not a planning database is never adopted.
-     (prepare-empty-v6! foreign)
+     (prepare-empty-database! foreign)
      (let ([conn (sqlite3-connect #:database foreign #:mode 'read/write)])
        (dynamic-wind (lambda () (query-exec conn "PRAGMA user_version = 5"))
                      void (lambda () (disconnect conn))))

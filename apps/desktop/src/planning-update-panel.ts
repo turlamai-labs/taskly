@@ -1,4 +1,4 @@
-// V6 view adapter for the shared check controller. No path, manifest,
+// Planning view adapter for the shared check controller. No path, manifest,
 // download or installation operation originates from this panel.
 import { appInfo, getSetting, setSetting, checkUpdates, apiPost } from '@taskly/core';
 import { createUpdateCheck } from './update-check';

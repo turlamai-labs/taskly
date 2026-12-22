@@ -2,8 +2,8 @@
 ;; Trusted local snapshot boundary. Neither paths nor SQL are accepted
 ;; from the planning wire dispatcher.
 (require db racket/file racket/path
-         "planning-backup.rkt" "planning-store.rkt" "errors.rkt")
-(provide candidate-write-snapshot! recover-planning-snapshot! prepare-empty-v6!)
+         "planning-backup.rkt" "planning-store.rkt" "sync.rkt" "errors.rkt")
+(provide candidate-write-snapshot! recover-planning-snapshot! prepare-empty-database!)
 
 (define (fail message) (raise-taskly 'database 4 message))
 (define (occupied? path)
@@ -23,8 +23,7 @@
   (unless (null? (query-rows conn "PRAGMA foreign_key_check"))
     (fail "SQLite snapshot foreign key check failed.")))
 (define (verify! conn)
-  (unless (= 6 (query-value conn "PRAGMA user_version"))
-    (fail "Snapshot requires a prepared V6 database."))
+  (require-store! conn)
   (verify-physical! conn)
   (candidate-validate-live! conn))
 
@@ -54,8 +53,9 @@
 
 ;; First-run creation. The database is built in a private staging
 ;; directory and published only after it passes the same checks as a
-;; snapshot restore.
-(define (prepare-empty-v6! target)
+;; snapshot restore. The workspace and device identities are random and
+;; fixed at creation.
+(define (prepare-empty-database! target #:workspace [workspace (new-sync-id)] #:device [device (new-sync-id)])
   (publish-staged! target
     (lambda (staged)
       (define conn (sqlite3-connect #:database staged #:mode 'create))
@@ -63,13 +63,16 @@
        void
        (lambda ()
          (query-exec conn "PRAGMA foreign_keys=ON")
-         (create-planning-schema! conn)
+         (call-with-transaction
+          conn
+          (lambda ()
+            (create-planning-schema! conn)
+            (initialize-sync-store! conn workspace device)))
          (verify! conn))
        (lambda () (disconnect conn))))))
 
 (define (candidate-write-snapshot! conn target)
-  (unless (= 6 (query-value conn "PRAGMA user_version"))
-    (fail "Snapshot requires a prepared V6 database."))
+  (require-store! conn)
   (publish-staged! target
     (lambda (staged)
       (query-exec conn "VACUUM INTO ?" (path->string staged)))))

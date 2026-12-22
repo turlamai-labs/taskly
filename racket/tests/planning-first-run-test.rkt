@@ -25,7 +25,7 @@
   (dynamic-wind
    void
    (lambda ()
-     (check-equal? (query-value conn "PRAGMA user_version") 6)
+     (check-equal? (query-value conn "PRAGMA user_version") 7)
      (check-equal? (query-list conn "PRAGMA integrity_check") '("ok"))
      (check-equal? (query-rows conn "PRAGMA foreign_key_check") '())
      (for ([table (in-list '("lists" "tasks" "task_plans" "areas" "project_areas" "daily_focus" "task_order"))])
@@ -35,7 +35,7 @@
 (dynamic-wind
  void
  (lambda ()
-   (prepare-empty-v6! foreign)
+   (prepare-empty-database! foreign)
    (define foreign-bytes (file->bytes foreign))
    (call-with-output-file collision (lambda (out) (display "keep" out)))
    (call-with-output-file journal (lambda (out) (display "keep journal" out)))
@@ -56,7 +56,7 @@
       (check-equal? (planning-manager-state m) initial)
       (check-false (file-exists? metadata))
       (define prepared-bytes (file->bytes fresh))
-      (check-exn exn:fail:taskly? (lambda () (prepare-empty-v6! fresh)))
+      (check-exn exn:fail:taskly? (lambda () (prepare-empty-database! fresh)))
       (check-equal? (file->bytes fresh) prepared-bytes)
       (define selected (planning-manager-select! m 0 fresh))
       (check-equal? (read-planning-selection metadata) fresh)

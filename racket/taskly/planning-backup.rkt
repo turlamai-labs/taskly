@@ -17,9 +17,9 @@
 (define (sql->json x) (if (sql-null? x) 'null x))
 (define (json->sql x) (if (eq? x 'null) sql-null x))
 (define (optional x) (if (eq? x 'null) #f x))
-(define (require-v6 conn)
-  (unless (= 6 (query-value conn "PRAGMA user_version"))
-    (bad "expected isolated v6 candidate")))
+(define (require-store! conn)
+  (unless (= 7 (query-value conn "PRAGMA user_version"))
+    (bad "expected a planning database")))
 
 ;; Keys correspond to a fixed explicit column order, not SQLite table order.
 (define tables
@@ -46,12 +46,12 @@
     (hash-set out (car spec) (export-table conn spec))))
 
 (define (candidate-export-v2 conn)
-  (require-v6 conn)
+  (require-store! conn)
   (call-with-transaction conn
     (lambda () (validate-backup-v2 (candidate-payload conn)))))
 
 (define (candidate-validate-live! conn)
-  (require-v6 conn)
+  (require-store! conn)
   (call-with-transaction conn
     (lambda ()
       (validate-v2 (candidate-payload conn) #f)
@@ -130,7 +130,8 @@
                 (bounded-text? title max-task-text-length)
                 (nullable? civil-day? due) (nullable? time? time)
                 (memv done '(0 1)) (text? created)
-                (nullable? string? notes) (nullable? (lambda (x) (memv x '(0 1 2 3))) priority)
+                (nullable? (lambda (x) (and (string? x) (<= (string-length x) max-notes-length))) notes)
+                (nullable? (lambda (x) (memv x '(0 1 2 3))) priority)
                 (json-column? tags tag?) (json-column? subtasks sub?)
                 (nullable? (lambda (x) (and (string? x) (<= (string-length x) max-url-length))) url))
            "task fields")
@@ -164,7 +165,7 @@
   p)
 
 (define (candidate-restore-v2! conn payload)
-  (require-v6 conn)
+  (require-store! conn)
   (validate-backup-v2 payload)
   (call-with-transaction conn
     (lambda ()

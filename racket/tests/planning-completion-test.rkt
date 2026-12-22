@@ -8,7 +8,7 @@
 (dynamic-wind
  void
  (lambda ()
-   (prepare-empty-v6! path)
+   (prepare-empty-database! path)
    (define conn (sqlite3-connect #:database path #:mode 'read/write))
    (dynamic-wind
     void

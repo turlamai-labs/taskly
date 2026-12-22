@@ -89,10 +89,32 @@ Each method takes one JSON object and returns one JSON value.
 | `delete-project` | `{"id"}` | `{"ok": true}`; its tasks are kept and detached |
 | `reorder` | `{"id","neighbor"}` | `{"ok": true}`; moves `id` after `neighbor` |
 | `delete` | `{"id"}` | `{"deleted": true}` |
+| `sync/outbox` | `{}` | revisions this device has not published yet (see `SYNC-REVISIONS.md`) |
+| `sync/state` | `{}` | `{"entities":[...],"pending":[...]}` |
+| `sync/conflicts` | `{}` | entities with more than one head |
+| `sync/import` | `{"revisions":[...]}` | the new state after importing one batch |
+| `sync/resolve` | `{"kind","entity","expected","chosen"}` | the new state; `expected` is the exact current head list, `chosen` the head to keep |
 
 `project` and `area` are `null` when absent. Completing a recurring task
 creates the next occurrence once and returns its id in `successorId`;
 completing the same occurrence again is idempotent.
+
+## Directory exchange
+
+Every planning method records a revision. These commands move revisions
+between devices through a folder that a file sync tool or the user copies.
+The database must be selected with `--db`, `--selection` or the desktop
+selection, like planning methods.
+
+| Method | Arguments | Result |
+|---|---|---|
+| `sync-bind` | `--directory ROOT` | creates `ROOT/taskly-sync-v1-<workspace>`; `{"status":"bound"}` |
+| `sync-publish` | `--directory ROOT` | writes every outbox revision as one JSON file; `{"published": <count>}` |
+| `sync-receive` | `--directory ROOT` | imports every revision file in one transaction; `{"pending": <count of revisions waiting for parents>}` |
+
+`sync-bind` never replaces an existing directory. `sync-publish`
+acknowledges a revision only after its file is written and read back.
+`sync-receive` never writes revisions to the outbox.
 
 ### Plan object
 

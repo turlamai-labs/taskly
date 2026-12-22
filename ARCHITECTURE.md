@@ -124,7 +124,7 @@ glaze typed route (backend/main.rkt, 1:1 glaze-schema.json)
 Persistent business worker → native Racket Taskly service
     │
     ├── validation / date / commands
-    ├── planning store (SQLite, user_version 6)
+    ├── planning store (SQLite, user_version 7, revisions inside)
     └── state + domain events (`changed` publish)
     │
     ▼
@@ -203,7 +203,7 @@ taskly/
 There are no users of earlier formats, so the product does not carry
 migration code. What a release must keep consistent:
 
-- `PRAGMA user_version = 6` and the schema in `shared/spec/DATA-FORMAT.md`
+- `PRAGMA user_version = 7`, `PRAGMA application_id = 1414744651` and the schema in `shared/spec/DATA-FORMAT.md`; revision exchange in `shared/spec/SYNC-REVISIONS.md`
 - the backup JSON (`taskly-backup` version 2) and the snapshot procedure
 - the planning CLI JSON and exit codes in `shared/spec/CLI-SPEC.md`
 - the Glaze route surface (`glaze-schema.json`) and the generated client

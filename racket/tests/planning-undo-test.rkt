@@ -8,7 +8,7 @@
 (define plan (task-plan 'dated day day 'weekly #f))
 (dynamic-wind void
  (lambda ()
-   (prepare-empty-v6! path)
+   (prepare-empty-database! path)
    (define conn (sqlite3-connect #:database path #:mode 'read/write))
    (dynamic-wind void void (lambda () (disconnect conn)))
    (define s (open-planning-session path))

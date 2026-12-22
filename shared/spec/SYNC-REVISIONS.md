@@ -1,194 +1,109 @@
-# Task revision reconciliation — internal implementation slice
+# Revisions and device exchange
 
-Status: host-neutral core for #213 under development, not yet an external or
-persistent wire-format commitment. The desktop runtime and data schema do
-not use it yet. Both Directory and Server will use this logical behavior.
+Status: part of the product since 0.4.0 (#213, #228). Every planning
+database carries its revision history; the desktop host and the command
+line exchange revisions through a directory. Server mode is not built.
 
-The first reducer accepts a finite set of immutable JSON entity
-revisions from one workspace. An entity is a task or a project; each
-revision has exactly version (1), kind ("task" or "project"), workspace,
-entity, operation, device, parents and value. IDs are 32 lowercase
-hexadecimal characters; parents are a sorted unique list of operation
-IDs that must belong to the same kind and entity. A null value is a
-retained deletion tombstone; an object is a complete logical entity
-revision. The adapter allocates persistent identities and validates
-full business records before application. No public import path accepts
-this payload today.
+## What a revision is
 
-Exact replays are idempotent. A reused operation ID with different content,
-malformed revision, foreign workspace, cross-entity parent or unknown kind or known cycle
-is rejected. A revision with missing or incomplete ancestry remains
-pending and cannot supersede a ready head. Ready revisions not referenced
-by any ready child are the heads. One live head is active, one tombstone
-is deleted, multiple heads are a conflict. Delete/edit is a conflict,
-not an automatic deletion. Explicit resolution references all observed
-heads, and any other concurrent head remains visible. Ordering is by
-opaque IDs only for deterministic output, never as conflict priority.
+Every task, project, daily focus list and the manual task order is an
+entity with a stable random 32-hex identity. A revision is one immutable
+JSON object with exactly these fields:
 
-The reducer returns sorted entities (tasks, then projects) with all heads and
-sorted pending revisions. The same revision set yields the same result regardless of
-arrival order or retries; pending is not synchronized success. This
-whole-set reducer is the first executable model, not a scalable durable
-log: transactional outbox, history compaction, identity migration, domain
-validation, authentication/encryption, directory publication, transport and
-actual application remain separate implementation work. Do not enable
-sync or claim provider support based on this test alone.
+| Field | Meaning |
+| --- | --- |
+| `version` | always `1` |
+| `kind` | `task`, `project`, `focus` or `order` |
+| `workspace` | 32-hex ID shared by all devices of one workspace |
+| `entity` | 32-hex entity ID; for `focus` it is derived from the day, for `order` it equals the workspace ID |
+| `operation` | 32-hex ID of this revision |
+| `device` | 32-hex ID of the device that made the change |
+| `parents` | sorted unique operation IDs this revision replaces; a first revision has `[]` |
+| `value` | the complete entity value, or `null` for a deletion |
 
-## Private durable journal
+Values are complete snapshots, never patches. A task value holds the
+editable detail (`project`, `title`, `notes`, `priority`, `tags`,
+`subtasks`, `url`, `dueTime`, `plan`), the store-owned fields
+(`createdAt`, `completed`, `completedOn`) and `successor` (the global ID
+of the next occurrence of a repeating task, or `null`). A project value
+holds `name`, `icon`, `color`, `area` and `createdAt`. A `focus` value
+holds `day` and the focused task IDs in slot order; an `order` value
+holds the ordered task IDs. Local integer IDs never travel.
 
-A separate, explicitly created local SQLite journal (application ID
-1414744650, schema version 1) stores a fixed workspace/device identity,
-immutable revisions keyed by operation ID, and a retryable outbox. It is
-not the task database and is never a cloud-synchronized file. Creation
-publishes a new file without replacement; opening requires the expected
-workspace/device and format. The host must allocate a private local path
-and own its lifetime. Each journal operation serializes on its handle and
-uses a SQLite transaction; complete input batches are reconciled before
-publication. Local append atomically records a ready local revision and
-its outbox entry. Imported revisions may be pending; foreign imports are
-not queued again. Unknown revisions claiming the local device are refused;
-exact echoes remain idempotent. Acknowledgement removes only known local
-outbox entries, never revision history; retries do not recreate acknowledged
-entries. Reopen validates integrity, identity and history. Outbox reads do
-not acknowledge: the future transport must do so only after its durable
-publication contract succeeds. No compaction, restore/rejoin, actual mutation transaction, transport, encryption or cross-process coordination
-is supplied by this slice. The whole-set reconciliation is intentionally
-a correctness baseline, not a performance claim.
+Notes are limited to 262144 characters so one revision always fits in
+the 1 MiB transport limit.
 
-## Directory transport (local filesystem baseline)
+## Reconciliation
 
-Under an explicitly selected existing trusted directory, prepare a new
-non-replacing taskly-sync-v1-<workspace ID> directory. Existing replicas
-bind the same workspace directory; a missing or invalid directory is
-an error, not an implicit new workspace. No provider API is used. One
-immutable <operation ID>.json file contains the existing revision object;
-canonical lowercase names bind the operation identity. The journal and
-its SQLite sidecars remain outside this exchange. Publication stages a
-file inside an owned temporary subdirectory, closes and verifies it,
-then renames without replacement and reads back the canonical file.
-An existing exact revision is an idempotent publication; mismatching or
-invalid content is never overwritten. Acknowledge each operation only
-after verified local publication. A later failure leaves the failed
-operation and unprocessed outbox entries available for retry. This is
-not cloud delivery acknowledgement or power-loss/fsync qualification.
+Revisions with all parents present are ready; others stay pending until
+the missing parents arrive. Ready revisions that no other ready revision
+references are the heads of their entity. One live head is active, one
+tombstone is deleted, two or more heads are a conflict. Delete against
+edit is a conflict, never an automatic deletion. Resolving a conflict
+creates a new revision whose parents are exactly the observed heads; a
+stale conflict set is refused. The reducer lives in `sync-revisions.rkt`
+and has no SQLite, clock or filesystem dependency.
 
-Receive scans recognized canonical files, reads at most 1 MiB per
-revision (plus one byte to detect overflow), rejects trailing data,
-malformed objects, wrong workspace/name and invalid paths, then imports
-one transaction. A child arriving before a parent remains pending.
-Ignore unrelated names and staging entries. Provider conflict copies
-with noncanonical names, placeholder/download availability, history
-compaction and missing published files require explicit future recovery
-and provider qualification; no claim that arbitrary concurrent
-filesystem mutations are a security boundary. The host must select a
-trusted directory, enforce platform permissions and own its lifetime.
-No encryption, authenticated authorship, hostile filesystem protection,
-background refresh, actual mutation integration or remote receipt
-status is implemented. This is a real filesystem exchange baseline,
-not yet user-facing synchronization.
+## The store
 
-## Task mutation capture
+The planning database (application ID 1414744651, `user_version` 7) holds
+the domain tables plus:
 
-The business integration uses a separate SQLite file with application ID
-1414744651 and version 7. Ordinary open paths reject it. A trusted scoped
-adapter reuses the domain functions on this connection only. The task tables, stable random 128-bit task/operation
-IDs, local-to-global mapping and common revision/outbox tables live in
-the same file and commit in the same transaction. A failed outbox
-insert rolls back the business write, revision and identity changes.
-Do not perform a second independent journal commit after a task write.
+- `sync_identity`: the workspace and device IDs, fixed at creation;
+- `sync_revisions`: every revision, keyed by operation ID;
+- `sync_outbox`: local revisions not yet published;
+- `sync_task_identity`, `sync_project_identity`: local row → global ID
+  and the last materialized head;
+- `sync_entity_head`: last materialized head for `focus` and `order`.
 
-Capture covers fresh unassigned nonrecurring tasks: create, title/plan
-edit, complete, reopen and delete. Full logical detail omits the local
-integer ID; the local mapping survives deletion. Each change references
-the prior head; exact no-op edits/completion do not emit another revision.
-Refuse stale/out-of-band local edits. This intentionally excludes
-project identities, recurrence/successor generation, restore, undo,
-ordering/focus, remote application and directory publication from this
-store. It has no registered host/API, no schema changes and
-no exposed user migration. Tests use real domain commands and an injected
-SQLite outbox failure to check transaction rollback across reopen.
-Further work must implement actual remote application, complete domain
-coverage and migration before any product enablement.
+Every session mutation runs in one transaction with its capture: the
+domain change, the new revision, the outbox entry and the identity head
+commit together or not at all. A row without identity (written by a
+restore or a raw import) is adopted with an initial revision on first
+edit. Exact no-op edits emit no revision. A conflicting or deleted entity
+cannot be edited until the conflict is resolved.
 
-## Experimental business Directory round trip
+Capture covers every session command: create, quick capture, detail and
+plan edits, move, complete (including the generated successor), reopen,
+focus, reorder, delete, delete-with-undo and its undo, project create,
+update and delete. Undoing a deletion is a new revision whose parent is
+the tombstone. Deleting a project emits one revision per attached task
+(project `null`) plus the project tombstone.
 
-The experimental private planning store now imports revision batches
-and materializes causally complete single heads in the same transaction
-as journal insertion. Validate every incoming task payload against the
-currently supported exact unassigned/nonrecurring detail subset (default
-notes/priority/tags/subtasks/URL/reminder time). Reject unsupported fields,
-invalid completion day, creation timestamp or plan; failed application
-rolls back the whole batch. Use existing create/save/complete/reopen/delete
-domain functions, preserve originating creation timestamp and completion
-day, and compare the final projection to the revision. Never transmit
-local integer IDs or allocate a row for an unseen tombstone.
+## Exchange
 
-A conflict preserves the last materialized local projection (or no row
-if none existed) and rejects ordinary local edits; the logical state
-exposes all heads. Explicit selection of a head, including deletion,
-requires the exact currently observed sorted conflict head IDs; it
-creates a new revision referencing all those heads and materializes it
-atomically. Imported operations never enter the local outbox. A later
-concurrent head remains a conflict. No automatic field merge or conflict
-UI. Local task IDs may differ across devices and a restored deleted
-task may receive a new local ID. Check existing projection before
-application to refuse out-of-band edits.
+`publish` writes every outbox revision into the bound directory and
+acknowledges only after the file is verified; `receive` imports every
+canonical file in one transaction and materializes it. Materialization
+runs projects first, then tasks, then focus and order lists; a repeating
+task's successor link is resolved after all tasks of the batch exist.
+Remote application never produces local revisions and never enters the
+outbox. A received tombstone deletes the local row through the domain
+function; a tombstone for an unseen entity allocates nothing.
 
-The same Directory publisher/reader is reused by the business store.
-Verified local file publication precedes acknowledgement; receipt is an
-atomic import plus materialization. The two-device disk fixture covers
-different local IDs, create, concurrent edits, resolution, complete,
-reopen, delete, replay and rollback. This is experimental local
-filesystem functionality, not provider/phone hardware qualification,
-security, migration, or production enablement.
+Directory layout, staging and acknowledgement rules are unchanged from
+the earlier transport: one `taskly-sync-v1-<workspace>` directory under a
+trusted root, one immutable `<operation>.json` per revision, at most
+1 MiB per file, never overwrite a different content under the same name.
+This is local filesystem exchange; it is not a cloud service and carries
+no authentication or encryption.
 
-## Full editable task detail (experimental nonrecurring, unassigned)
+## Surfaces
 
-The trusted experimental command 'save takes local ID and the existing
-editable detail shape (project, title, notes, priority, tags, subtasks,
-url, dueTime, plan); project must be null and recurrence none. Local
-save and remote projection use the same argument conversion and
-existing domain save/validation functions. Canonical strings, ordered
-tags and ordered text/done subtask pairs, nullable notes/URL, priorities
-0–3, and a valid HH:mm reminder only with a deadline are supported.
-No extra fields, local IDs, completion/creation metadata in drafts,
-noncanonical remote values or unsupported project/recurrence accepted.
-Completion/reopen remain explicit commands. Whole-task revision conflict
-semantics are unchanged; no field-level automatic merge. Full revision
-size is bounded by the Directory transport's 1 MiB limit before local
-commit or remote import, including ancestry/envelope. Invalid or
-oversized input leaves task, revision history and outbox unchanged.
-Test actual file exchange of all fields, clearing values, concurrent
-edits/resolution, no-op, invalid pending import and oversized rollback.
-Still experimental; no new public runtime, reminder delivery, project
-identity, recurrence, migration, security or provider qualification.
+| Surface | Calls |
+| --- | --- |
+| Session (`planning-session.rkt`) | `planning-sync-outbox`, `-state`, `-conflicts`, `-import!`, `-publish!`, `-receive!`, `-resolve!`, `-workspace` |
+| Wire (`planning-rpc/json`) | `sync/outbox`, `sync/state`, `sync/conflicts`, `sync/import`, `sync/resolve` — paths never cross the wire |
+| CLI | `planning sync-bind|sync-publish|sync-receive --directory ROOT`, plus the wire methods through `METHOD 'JSON'` |
 
-## Project identity (experimental)
+Tests: `racket/tests/sync-test.rkt` runs two devices through the session,
+wire and directory transport (create, lists, edit round trip, concurrent
+edits, resolution, deletion, repeating completion, pending parents,
+restore reset); `sync-revisions-test.rkt` covers the reducer.
 
-Projects are a second entity kind in the same revision envelope. The
-experimental store keeps a separate project identity mapping (local row
-to global project ID and head); create, rename/area change and delete are
-captured as project revisions with the same one-transaction rule as
-tasks. A project value is the canonical name, icon, signed ARGB color,
-area name (or null) and creation timestamp. Area names are shared
-strings, not synchronized entities.
+## Not built
 
-A task value names its project by that global ID or null. The local
-integer project ID never travels; each device resolves the global ID to
-its own project row. Ordinary project deletion detaches tasks: the
-deleting device emits a task revision (project null) for every attached
-synchronized task besides the project tombstone, so other devices apply
-the same detachment instead of rejecting the import as an out-of-band
-change. A received tombstone deletes the local project through the
-existing domain function.
-
-A task revision may name a project this device has not yet received or
-has already deleted; the task is unassigned locally until the project
-arrives, and both sides of the out-of-band comparison drop such a
-reference. Projects are materialized before tasks in every import. A
-project whose name collides with a local project in the same area is
-kept as a revision but not materialized until the name is free; it never
-blocks the rest of the batch. Concurrent project edits are conflicts
-resolved with the same explicit head selection as tasks. Still
-experimental: no area identity, recurrence, ordering, migration, UI,
-security or provider qualification.
+Server mode, history compaction, device rejoin after identity loss,
+encryption and authentication, a conflict user interface, and materializing
+a `focus` or `order` revision that lists tasks this device has not
+received (those tasks are skipped until they arrive).

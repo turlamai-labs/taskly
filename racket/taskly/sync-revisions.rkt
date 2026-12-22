@@ -1,14 +1,14 @@
 #lang racket/base
 
-;; First host-neutral sync slice (#213): reconcile immutable logical
-;; entity revisions. An entity is a task or a project identified by a stable
-;; random ID; the kind keeps the two ID spaces and their parents apart.
-;; No filesystem, networking, SQLite, wall-clock or device-order
-;; dependency. This is not yet a persistent log or a V6 mutation adapter.
+;; Immutable logical entity revisions shared by every device of one
+;; workspace (#213). An entity is identified by a stable random ID; the
+;; kind keeps the ID spaces apart: task, project, focus (one per day) and
+;; order (one per workspace). No filesystem, networking, SQLite,
+;; wall-clock or device-order dependency lives here.
 (require json racket/list "errors.rkt")
 (provide reconcile-revisions sync-id? sync-kind?)
 
-(define kinds '("task" "project"))
+(define kinds '("task" "project" "focus" "order"))
 (define (bad message) (raise-taskly 'validation 2 message))
 (define (sync-id? x)
   (and (string? x) (= (string-length x) 32)
@@ -35,7 +35,7 @@
                (hash-has-key? op 'value)
                ;; null is a retained tombstone; a JSON object is a full
                ;; logical entity revision. Business validation belongs to
-               ;; the V6 adapter, not this transport-independent reducer.
+               ;; the planning adapter, not this transport-independent reducer.
                (or (eq? (hash-ref op 'value) 'null)
                    (and (hash? (hash-ref op 'value))
                         (jsexpr? (hash-ref op 'value)))))
