@@ -5,7 +5,7 @@
 (require db json racket/list racket/string racket/match
          "planning.rkt" "validation.rkt" "errors.rkt" "clock.rkt")
 (provide candidate-export-v2 candidate-restore-v2! validate-backup-v2
-         candidate-validate-live! legacy-backup->v2)
+         candidate-validate-live!)
 
 (define (bad why) (raise-taskly 'validation 2 (string-append "Invalid planning backup: " why)))
 (define max-bytes (* 5 1024 1024))
@@ -180,37 +180,3 @@
         (apply query-exec conn "INSERT INTO sqlite_sequence(name,seq) VALUES(?,?)" row))
       (void))))
 
-;; v1 assigns new task IDs in file order; never invent completion dates or
-;; recurrence. Strict validation after conversion is the shared gate.
-(define (legacy-backup->v2 p)
-  (check (and (hash? p) (equal? (hash-ref p 'format #f) "taskly-backup")
-              (equal? (hash-ref p 'version #f) 1)) "legacy format/version")
-  (check (<= (bytes-length (jsexpr->bytes p)) max-bytes) "legacy backup exceeds 5 MB")
-  (define ls (hash-ref p 'lists #f))
-  (define ts (hash-ref p 'tasks #f))
-  (check (and (list? ls) (<= (length ls) 10000) (andmap hash? ls)
-              (list? ts) (<= (length ts) max-backup-tasks) (andmap hash? ts)) "legacy arrays")
-  (define stamp (local-timestamp))
-  (define (opt x) (if (or (eq? x 'null) (eq? x #f) (equal? x "")) 'null x))
-  (define lists
-    (for/list ([l ls])
-      (list (hash-ref l 'id #f) (hash-ref l 'name #f)
-            (opt (hash-ref l 'icon 'null)) (opt (hash-ref l 'color 'null)) stamp)))
-  (define tasks
-    (for/list ([t ts] [id (in-naturals 1)])
-      (define done (hash-ref t 'completed 'missing))
-      (check (boolean? done) "legacy completion flag")
-      (check (and (list? (hash-ref t 'tags #f)) (list? (hash-ref t 'subtasks #f))) "legacy tags/subtasks")
-      (list id (hash-ref t 'listId #f) (hash-ref t 'text #f)
-            (opt (hash-ref t 'dueDate 'null)) (opt (hash-ref t 'dueTime 'null))
-            (if done 1 0) (hash-ref t 'createdAt #f) (opt (hash-ref t 'notes 'null))
-            (hash-ref t 'priority #f) (jsexpr->string (hash-ref t 'tags))
-            (jsexpr->string (hash-ref t 'subtasks)) (opt (hash-ref t 'url 'null)))))
-  (for ([l lists]) (check (id? (car l)) "legacy project ID"))
-  (validate-backup-v2
-   (hasheq 'format "taskly-backup" 'version 2 'lists lists 'tasks tasks
-           'areas '() 'project_areas '() 'daily_focus '() 'task_order '()
-           'task_plans (for/list ([t tasks])
-                         (list (car t) "anytime" 'null (list-ref t 3) "none" 'null 'null 'null))
-           'sequence (list (list "lists" (apply max 0 (map car lists)))
-                           (list "tasks" (length tasks)) (list "areas" 0)))))

@@ -38,14 +38,13 @@ export type PlanningReminder = { token: string; kind: 'summary' | 'task'; count:
 type SelectionStatus = { available: false } | { available: true; selected: boolean; generation: number };
 const managementCall = <T>(method: string, observed: number): Promise<T> =>
   apiPost<T>('api/host/planning_candidate', { method, args: { generation: observed, payload: {} } });
-export type PlanningStartupMode = 'selection-present' | 'selection-missing' | 'selection-invalid' | 'legacy-present' | 'legacy-missing' | 'legacy-invalid' | 'fresh';
+export type PlanningStartupMode = 'selection-present' | 'selection-missing' | 'selection-invalid' | 'fresh';
 export const planningSelection = {
   startupStatus: () => apiPost<{ available: false } | { available: true; mode: PlanningStartupMode }>('api/host/planning_candidate', { method: 'startup-status', args: {} }),
   status: () => apiPost<SelectionStatus>('api/host/planning_candidate', { method: 'selection-status', args: {} }),
   prepareNew: (observed: number) => managementCall<{ status: 'prepared' | 'cancelled' }>('prepare-new', observed),
   select: (observed: number) => managementCall<{ status: 'cancelled' } | { status: 'selected'; generation: number }>('select-database', observed),
   recoverCopy: (observed: number) => managementCall<{ status: 'prepared' | 'cancelled' }>('recover-copy', observed),
-  upgradeCopy: (observed: number) => managementCall<{ status: 'prepared' | 'cancelled' }>('upgrade-copy', observed),
 };
 export function createPlanningCandidate(generation: number) {
   const call = bindPlanningGeneration(apiPost, generation);
@@ -54,7 +53,6 @@ export function createPlanningCandidate(generation: number) {
   acknowledgeReminder: (token: string, phase: 'attempted' | 'delivered' | 'failed') => call<{ ok: boolean }>('reminder-ack', { token, phase }),
   exportSnapshot: () => call<{ status: 'exported' | 'cancelled' }>('export-snapshot', {}),
   recoverCopy: () => call<{ status: 'prepared' | 'cancelled' }>('recover-copy', {}),
-  upgradeCopy: () => call<{ status: 'prepared' | 'cancelled' }>('upgrade-copy', {}),
   snapshot: (day: string, view: PlanningView, project: number | null = null) =>
     call<PlanningSnapshot>('snapshot', { day, view, project }),
   search: (day: string, keyword: string) => call<PlanningSnapshot>('search', { day, keyword }),

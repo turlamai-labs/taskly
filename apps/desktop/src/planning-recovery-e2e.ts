@@ -47,7 +47,7 @@ async function inbox(){
 }
 export async function runRecoveryE2E(day:string,api?:PlanningCandidateClient){
   let gate;
-  try{gate=await state();if(gate.enabled!==true||await planningStartup.owner()!=='planning')return;}
+  try{gate=await state();if(gate.enabled!==true)return;}
   catch{return;}
   let stage='entry';
   try{
@@ -153,7 +153,6 @@ export async function runRecoveryE2E(day:string,api?:PlanningCandidateClient){
     await step('export','#dbExport','exported');
     await step('collision','#dbExport','error');
     await step('restore','#dbRecover','prepared');
-    await step('upgrade','#dbUpgrade','prepared');
     get<HTMLButtonElement>('#databaseDone').click();
     await until(()=>!get<HTMLDialogElement>('#databaseDialog').open&&idle(),'dialog closed');
     await addTask(day,api,later);

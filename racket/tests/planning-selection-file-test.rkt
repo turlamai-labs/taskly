@@ -1,19 +1,23 @@
 #lang racket/base
 (require db rackunit racket/file
-         "../taskly/db.rkt" "../taskly/planning-store.rkt"
+         "../taskly/planning-snapshot-file.rkt" "../taskly/planning-store.rkt"
          "../taskly/planning-manager.rkt" "../taskly/planning-selection-file.rkt"
          "../taskly/errors.rkt")
 (define root (make-temporary-file "taskly-selection-~a" 'directory))
 (define metadata (build-path root "selection.json"))
 (define a (build-path root "A space.sqlite"))
 (define b (build-path root "B.sqlite"))
-(define v5 (build-path root "V5.sqlite"))
-(define plan (hasheq 'schedule "inbox" 'start 'null 'deadline 'null 'recurrence "none" 'anchor 'null))
+(define foreign (build-path root "foreign.sqlite"))
+(define (prepare-foreign path)
+  (prepare-empty-v6! path)
+  (define conn (sqlite3-connect #:database path #:mode 'read/write))
+  (dynamic-wind (lambda () (query-exec conn "PRAGMA user_version = 5"))
+                void (lambda () (disconnect conn))))(define plan (hasheq 'schedule "inbox" 'start 'null 'deadline 'null 'recurrence "none" 'anchor 'null))
 (define (manager) (make-planning-manager #:selection-file metadata))
 (define (prepare path)
-  (close-taskly-db (create-taskly-db path))
+  (prepare-empty-v6! path)
   (define conn (sqlite3-connect #:database path #:mode 'read/write))
-  (dynamic-wind void (lambda () (migrate-planning-candidate! conn)) (lambda () (disconnect conn))))
+  (dynamic-wind void void (lambda () (disconnect conn))))
 (define (with-manager proc)
   (define m (manager))
   (dynamic-wind void (lambda () (proc m)) (lambda () (planning-manager-close! m))))
@@ -24,7 +28,7 @@
  (lambda ()
    (prepare a)
    (prepare b)
-   (close-taskly-db (create-taskly-db v5))
+   (prepare-foreign foreign)
    (with-manager
     (lambda (m)
       (check-false (planning-selection-path (planning-manager-restore! m)))
@@ -32,7 +36,7 @@
       (check-equal? (read-planning-selection metadata) a)
       (define id (hash-ref (call m first "create" (hasheq 'title "Keep A" 'plan plan 'project 'null)) 'id))
       (define saved (file->bytes metadata))
-      (check-exn exn:fail:taskly? (lambda () (planning-manager-activate! m v5)))
+      (check-exn exn:fail:taskly? (lambda () (planning-manager-activate! m foreign)))
       (check-equal? (file->bytes metadata) saved)
       ;; An inaccessible selection location must not retire the old session.
       (delete-file metadata)

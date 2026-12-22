@@ -48,8 +48,8 @@
   offer without restarting the app (issue #13).
 - **Install failure** → non-crashing error with the platform message;
   the running version keeps working (same rule as notifications).
-- **CLI parity**: `--json` output and exit codes are version-stable; an
-  update must never change golden outputs within a major version.
+- **CLI parity**: the planning CLI JSON and exit codes are version-stable;
+  an update must never change them within a major version.
 - i18n keys are shared (`shared/i18n`): `menuCheckUpdates`,
   `settingsAutoCheckUpdates`, `updateCheckNow`, `updateChecking`,
   `updateUpToDate`, `updateAvailableTitle`, `updateAvailableBody`,
@@ -247,13 +247,12 @@ records its completion time best-effort so an offline startup does not
 hammer the feed. The controller publishes only check state and verified
 version metadata from the existing backend RPC; it does not parse or
 verify manifests itself and cannot download or install. The existing
-settings UI consumes it without a layout change. The V6 settings consumer
-and production startup trigger remain separate integration work.
+settings UI consumes it without a layout change.
 
-### V6 settings consumer
+### Settings consumer
 
 The planning settings dialog, including its unbound recovery variant,
-offers app version (no legacy database path), auto-check preference,
+offers app version, auto-check preference,
 manual check/retry and a separate fixed releases-page action after a
 verified newer version. A failed preference save restores the last
 confirmed setting. The existing Settings entry indicates a verified

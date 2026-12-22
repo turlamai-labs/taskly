@@ -1,6 +1,6 @@
 #lang racket/base
 
-;; Isolated, fresh experimental format: ordinary V5/V6 clients refuse it.
+;; Isolated sync format: ordinary clients refuse it.
 ;; Actual domain mutations and revision/outbox writes use ONE transaction
 ;; and ONE connection, not two commits across independent databases.
 ;; Tasks and projects both carry stable global identities; a task value

@@ -37,36 +37,29 @@ Development preview; no paid checkout is open. A future official desktop purchas
 
 ## Features
 
-- **Reminders-style UI** — smart views (今天 / 计划 / 全部 / 已完成),
-  custom lists with emoji icons and 12-color palette, light/dark that
-  follows the system, bilingual zh/en with live switch.
-- **Quick add with natural-language dates** — type 明天买菜 or
-  `standup @9am +1d`; the engine parses the schedule, and the inline
-  editor shows it in live date/priority chips as you type.
-- **Reminders-parity interactions** — Return expands the row in place
-  (title, date/time chips, notes), Esc collapses without leaking the
-  draft, click-away commits; completed tasks fold under a collapsible
-  header; deletes stage behind a one-step undo banner that restores the
-  original row. One web host means the same interaction set on all three
-  platforms ([benchmark notes](docs/UX-BENCHMARKS.md)).
-- **Anchored task details (all platforms)** — ⓘ opens one layer with
-  completion, title, date/time, priority, tags, subtasks, notes, URL and
-  list membership; every change saves immediately and closing never
-  discards.
-- **Reminders (staged)** — the reminder field is editable and persisted,
-  but OS notification delivery is staged
-  ([#131](https://github.com/turlamai/taskly/issues/131)); no banners are
-  promised yet.
+- **Planning views** — Inbox, Today, Upcoming, Anytime, Someday and a
+  Logbook, with projects grouped by areas, start and deadline dates, and
+  light/dark that follows the system. Bilingual zh/en with live switch.
+- **Quick add with natural-language dates** — type `standup @9am tomorrow`
+  or `call +2d`; the engine parses the deadline and reminder time.
+- **Daily focus and review** — pick up to three tasks for today; the
+  review lists what was completed today, what is still due and what is
+  waiting in the Inbox.
+- **Repeating tasks** — daily, weekly or monthly; completing an occurrence
+  creates the next one and keeps the completed one in the Logbook.
+- **Task details** — notes, priority, tags, subtasks, URL and project;
+  every change saves immediately. Deleting a task can be undone.
+- **Reminders** — the host shows a notification at the reminder time of a
+  task with a deadline.
 - **One data file, where you choose** — first launch asks you to create a
-  database in a folder of your choice (`taskly.sqlite`) or open an existing
-  one; no default location is assigned silently, and Settings shows the
-  current location with reveal, migrate and backup actions. The file is
-  SQLite (WAL). Back it up after closing the app;
-  live cloud-folder replication is not safe concurrent database sync. The format is documented and stable:
+  database in a folder of your choice or open an existing one; no default
+  location is assigned silently. The file is SQLite (WAL). Back it up with
+  the built-in snapshot export or after closing the app; a live file in a
+  cloud folder is not synchronisation. The format is documented:
   [DATA-FORMAT](shared/spec/DATA-FORMAT.md).
-- **Agent-facing CLI** — `taskly list|add|update|done|rm|search|mklist…`
-  with stable `--json` output, fixed exit codes, and byte-level
-  cross-platform parity pinned by a 63-case golden suite. Spec:
+- **Agent-facing CLI** — `racket racket/taskly/planning-cli.rkt METHOD
+  'JSON'` with stable JSON output and fixed exit codes. It uses the same
+  Racket core and the same database as the app. Spec:
   [CLI-SPEC](shared/spec/CLI-SPEC.md).
 - **Online updates (all platforms)** — silent check at launch (at most
   once every 4 hours, toggleable) plus a manual check in Settings → About;
@@ -78,13 +71,14 @@ Development preview; no paid checkout is open. A future official desktop purchas
 ## Honest gaps
 
 - **The release packages don't include a standalone CLI binary yet** —
-  the CLI runs from source today (see below); a packaged CLI distribution
-  is on the roadmap.
-- **Multi-select / batch actions, ↑/↓ row navigation and the shared app
-  accelerators (Ctrl/⌘+1…4, N, F, ⇧C)** are benchmark targets, not yet in
-  the glaze host ([notes](docs/UX-BENCHMARKS.md)).
-- **OS notification delivery is staged** (#131); reminder fields persist
-  but nothing fires yet.
+  the CLI runs from a source checkout (see below); a packaged CLI
+  distribution is on the roadmap.
+- **One writer at a time** — close the desktop app before running a CLI
+  command against its database. Several agents reading or writing the same
+  database at once, and synchronisation between machines, are designed
+  ([SYNC-REVISIONS](shared/spec/SYNC-REVISIONS.md)) but not delivered.
+- **No migration from 0.1.x–0.2.x databases or backups** — create a new
+  database and re-enter data, or export from the old version first.
 - **macOS release signing** — the current tag-release workflow requires Developer ID signing and notarization; local development builds may be ad-hoc signed. Check the published release's trust status for the actual artifact.
 
 ## Install
@@ -120,9 +114,13 @@ runtime dependencies — everything else is bundled).
 git clone https://github.com/turlamai/taskly.git
 cd taskly
 raco pkg install --auto --no-docs https://github.com/turlamai/glaze.git
-racket racket/taskly/cli.rkt add "买牛奶" --due tomorrow --json
-racket racket/taskly/cli.rkt install-cli   # shim at ~/.local/bin/taskly
+racket racket/taskly/planning-cli.rkt init --db ~/tasks.sqlite
+racket racket/taskly/planning-cli.rkt create '{"title":"Buy milk","project":null,"plan":{"schedule":"inbox","start":null,"deadline":null,"recurrence":"none","anchor":null}}' --db ~/tasks.sqlite
+racket racket/taskly/planning-cli.rkt snapshot '{"day":"2026-12-22","view":"inbox","project":null}' --db ~/tasks.sqlite
 ```
+
+Without `--db`, planning methods use the database the desktop app has
+selected. Close the desktop app first.
 
 ## Building from source
 
@@ -136,8 +134,7 @@ pnpm install && pnpm check && pnpm build   # web UI
 raco glaze build --entry backend/main.rkt --name Taskly \
   --version "$(cat VERSION)" --identifier app.taskly.Taskly --out dist
 racket scripts/acceptance/run-suites.rkt   # full current-platform evidence
-raco test racket/       # contract tests
-python3 shared/cli-golden/runner.py --binary scripts/taskly-cli.sh   # 63-case golden suite
+raco test racket/tests backend/tests       # core and host tests
 ```
 
 ## Architecture
@@ -145,21 +142,20 @@ python3 shared/cli-golden/runner.py --binary scripts/taskly-cli.sh   # 63-case g
 ```
 ┌─────────────────────────────┐            ┌────────────────────────────┐
 │ glaze host (single)         │            │ Racket CS core             │
-│  web UI + tray/hotkey/      │◀── typed ──▶│  db · scheduling ·         │
-│  capture/autostart          │  RPC (GLZ1)│  validation · reminders    │
-│  embedded Racket CS runtime │            │  agent CLI (same domain)   │
+│  web UI + tray/hotkey/      │◀── typed ──▶│  store · planning rules ·  │
+│  autostart · reminders      │  RPC (GLZ1)│  validation · backup       │
+│  embedded Racket CS runtime │            │  planning CLI (same core)  │
 └─────────────────────────────┘            └────────────────────────────┘
 ```
 
 One spec keeps every surface consistent: product behavior
 ([PRODUCT-SPEC](shared/spec/PRODUCT-SPEC.md)), data format, CLI contract,
 design tokens, and the update contract — all under
-[shared/spec/](shared/spec/). CI enforces the CLI contract with the golden
-suite and byte-identical i18n on every push. The source-controlled
+[shared/spec/](shared/spec/). CI runs the core, host and web tests and the
+repository gates on every push. The source-controlled
 `taskly-acceptance.rktd` requires the business contract, Glaze build,
 real-window journeys and signed-update evidence on Windows, macOS
 arm64/x64 and Linux (executed by `scripts/acceptance/run-suites.rkt`).
-The desktop CI also rejects dependencies on the former RPC framework.
 
 ## Feedback
 

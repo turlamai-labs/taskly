@@ -1,5 +1,0 @@
-{
-  "ok": false,
-  "error": "Cannot parse date/time: \"\u7f62\u5de5\". Supported: +10m, +2h, +1d, +1w, @10am, @10:30pm, today, tomorrow, yyyy-MM-dd",
-  "exitCode": 2
-}

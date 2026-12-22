@@ -4,7 +4,7 @@ import { planningSelection, type PlanningCandidateClient } from '@taskly/core';
 
 type Binding = { api: PlanningCandidateClient; generation: number };
 type State = Awaited<ReturnType<typeof planningSelection.status>>;
-type Action = 'select' | 'new' | 'export' | 'recover' | 'upgrade';
+type Action = 'select' | 'new' | 'export' | 'recover';
 import { planningTr as tr } from './planning-preferences';
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] => {
   const node = document.createElement(tag);
@@ -23,17 +23,16 @@ export function createDatabaseDialog(binding?: Binding) {
   const done = btn('databaseDone',tr('完成','Done'));
   const header = el('header'); header.append(title,done);
   const stateText = el('p'); stateText.id = 'databaseState';
-  const hint = el('p',tr('新建、恢复和升级不会覆盖原文件，也不会自动切换数据库。','Creation, recovery and upgrade never overwrite existing files or switch databases automatically.'));
+  const hint = el('p',tr('新建和恢复不会覆盖原文件，也不会自动切换数据库。','Creation and recovery never overwrite existing files or switch databases automatically.'));
   hint.className = 'meta-text';
   const actions = el('div'); actions.className = 'database-actions';
-  const select = btn('dbSelect',tr('打开已有 V6 数据库','Open existing V6 database')); select.className='primary-action';
+  const select = btn('dbSelect',tr('打开已有数据库','Open existing database')); select.className='primary-action';
   const create = btn('dbNew',tr('创建新数据库','Create new database'));
   const backup = btn('dbExport',tr('导出完整数据库备份','Export complete database snapshot'));
   const recover = btn('dbRecover',tr('从备份恢复为新数据库','Restore to a new database'));
-  const upgrade = btn('dbUpgrade',tr('将 V5 升级为新副本','Upgrade V5 to a new copy'));
   const restart = btn('dbRestart',tr('重新加载工作台','Reload workspace')); restart.hidden=true;
   const outcome = el('p'); outcome.id='databaseOutcome'; outcome.setAttribute('role','status'); outcome.setAttribute('aria-live','polite');
-  actions.append(select,create,backup,recover,upgrade,restart);
+  actions.append(select,create,backup,recover,restart);
   dialog.append(header,stateText,hint,actions,outcome);
   let observed:State|undefined, pending=false, changed=false, restarting=false;
   const outcomeText = (result:string,message:string) => {
@@ -46,7 +45,6 @@ export function createDatabaseDialog(binding?: Binding) {
     create.disabled=pending||!interactive;
     backup.disabled=pending||!usable;
     recover.disabled=pending||!(interactive||usable);
-    upgrade.disabled=pending||!(interactive||usable);
     restart.hidden=!changed;
     restart.disabled=pending;
     done.disabled=pending||changed;
@@ -70,7 +68,7 @@ export function createDatabaseDialog(binding?: Binding) {
   restart.addEventListener('click',reload);
   done.addEventListener('click',()=>{if(!pending&&!changed)dialog.close();});
   dialog.addEventListener('cancel',e=>{if(pending||changed)e.preventDefault();});
-  async function open(preferred?:'new'|'upgrade'|'select') {
+  async function open(preferred?:'new'|'select') {
     if(dialog.open||pending)return;
     observed=undefined; changed=false; pending=true;
     stateText.textContent=tr('正在读取数据库状态…','Reading database state…');
@@ -95,7 +93,7 @@ export function createDatabaseDialog(binding?: Binding) {
     }catch{changed=true;stateText.textContent=tr('无法确认数据库状态','Could not confirm database state');outcomeText('error',tr('请重新检查。','Retry the check.'));}
     finally{
       pending=false;update();
-      const focus=preferred==='new'?create:preferred==='upgrade'?upgrade:preferred==='select'?select:null;
+      const focus=preferred==='new'?create:preferred==='select'?select:null;
       if(focus&&!focus.disabled)focus.focus();
     }
   }
@@ -123,10 +121,10 @@ export function createDatabaseDialog(binding?: Binding) {
       }else if(action==='export'&&binding){
         const result=await binding.api.exportSnapshot();
         outcomeText(result.status,result.status==='exported'?tr('完整备份已导出。','Complete snapshot exported.'):tr('已取消，未更改数据库。','Cancelled. Database unchanged.'));
-      }else if(action==='recover'||action==='upgrade'){
+      }else if(action==='recover'){
         const result=state?.available
-          ? await (action==='recover'?planningSelection.recoverCopy(state.generation):planningSelection.upgradeCopy(state.generation))
-          : await (action==='recover'?binding!.api.recoverCopy():binding!.api.upgradeCopy());
+          ? await planningSelection.recoverCopy(state.generation)
+    : await binding!.api.recoverCopy();
         outcomeText(result.status,result.status==='prepared'?tr('新副本已准备。请选择打开数据库以切换。','New copy prepared. Use Open to switch.'):tr('已取消，未更改数据库。','Cancelled. Database unchanged.'));
       }
     }catch(e){outcomeText('error',e instanceof Error?e.message:String(e));}
@@ -136,7 +134,6 @@ export function createDatabaseDialog(binding?: Binding) {
   create.addEventListener('click',()=>void run('new'));
   backup.addEventListener('click',()=>void run('export'));
   recover.addEventListener('click',()=>void run('recover'));
-  upgrade.addEventListener('click',()=>void run('upgrade'));
   update();
   return {element:dialog,open};
 }

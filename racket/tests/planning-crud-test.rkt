@@ -1,22 +1,22 @@
 #lang racket/base
 (require db rackunit racket/file
-         "../taskly/db.rkt" "../taskly/planning.rkt" "../taskly/planning-store.rkt" "../taskly/errors.rkt")
+         "../taskly/planning-snapshot-file.rkt" "../taskly/planning.rkt" "../taskly/planning-store.rkt" "../taskly/errors.rkt")
 (define root (make-temporary-file "taskly-planning-crud-~a" 'directory))
 (define path (build-path root "candidate.db"))
 (define day "2026-12-03")
 (dynamic-wind void
  (lambda ()
-   (close-taskly-db (create-taskly-db path))
+   (prepare-empty-v6! path)
    (define conn (sqlite3-connect #:database path #:mode 'read/write))
    (dynamic-wind void
     (lambda ()
-      (migrate-planning-candidate! conn)
+
       (define work (candidate-create-project! conn "Release" #:area "Work"))
       (define home (candidate-create-project! conn "Release" #:area "Home"))
       (check-exn exn:fail:taskly? (lambda () (candidate-create-project! conn "Release" #:area "Work")))
       (check-exn exn:fail:taskly? (lambda () (candidate-update-project! conn home "Release" #:area "Work")))
       (candidate-update-project! conn work "Launch" #:area "Engineering")
-      (check-equal? (planning-project-area (cadr (candidate-projects conn))) "Engineering")
+      (check-equal? (planning-project-area (car (candidate-projects conn))) "Engineering")
       (define task (candidate-create-task! conn "  Review  " (task-plan 'dated day day 'weekly #f) #:project work))
       (check-equal? (query-value conn "SELECT text FROM tasks WHERE id=?" task) "Review")
       (check-exn exn:fail:taskly? (lambda () (candidate-move-task! conn task 99999)))

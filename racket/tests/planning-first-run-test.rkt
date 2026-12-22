@@ -1,6 +1,6 @@
 #lang racket/base
 (require db rackunit racket/file
-         "../taskly/db.rkt"
+         "../taskly/planning-snapshot-file.rkt"
          "../taskly/planning-manager.rkt"
          "../taskly/planning-selection-file.rkt"
          "../taskly/planning-snapshot-file.rkt"
@@ -13,7 +13,7 @@
 (define collision (build-path root "collision.sqlite"))
 (define blocked (build-path root "blocked.sqlite"))
 (define journal (string-append (path->string blocked) "-wal"))
-(define legacy (build-path root "legacy.sqlite"))
+(define foreign (build-path root "foreign.sqlite"))
 (define plan (hasheq 'schedule "inbox" 'start 'null 'deadline 'null 'recurrence "none" 'anchor 'null))
 (define (with-manager proc)
   (define m (make-planning-manager #:selection-file metadata))
@@ -35,8 +35,8 @@
 (dynamic-wind
  void
  (lambda ()
-   (close-taskly-db (create-taskly-db legacy))
-   (define legacy-bytes (file->bytes legacy))
+   (prepare-empty-v6! foreign)
+   (define foreign-bytes (file->bytes foreign))
    (call-with-output-file collision (lambda (out) (display "keep" out)))
    (call-with-output-file journal (lambda (out) (display "keep journal" out)))
    (with-manager
@@ -76,7 +76,7 @@
       (define restored (planning-manager-restore! m))
       (check-equal? (planning-selection-path restored) fresh)
       (check-equal? (hash-ref (dispatch m restored "detail" (hasheq 'id 1)) 'title) "First task")))
-   (check-equal? (file->bytes legacy) legacy-bytes)
+   (check-equal? (file->bytes foreign) foreign-bytes)
    (check-false (for/or ([entry (in-list (directory-list root))])
                   (regexp-match? #rx"^\\.taskly-snapshot-" (path->string entry)))))
  (lambda () (delete-directory/files root)))

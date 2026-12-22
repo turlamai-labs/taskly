@@ -1,9 +1,8 @@
 #lang racket/base
 
-;; Taskly glaze backend (#141) — the single web UI's backend adapter.
+;; Taskly glaze backend — the single web UI's backend adapter.
 ;;
 ;; Glaze routes call business handlers directly, without a pipe or handshake.
-;; DTO conversion is migrated separately.
 ;; Run:  pnpm --filter @taskly/desktop build   (once)
 ;;       racket backend/main.rkt
 ;; Dev:  raco glaze dev  /  TASKLY_TRANSPORT=http for the HTTP adapter.
@@ -29,8 +28,6 @@
          (only-in "../racket/taskly/paths.rkt" taskly-directory
                   product-planning-selection-file product-planning-lease-root)
          "../racket/taskly/version.rkt"
-         ;; Static require embeds the business functions in packaged builds.
-         (prefix-in engine: "../racket/taskly/backend.rkt")
          "business-api.rkt"
          "planning-reminder-delivery.rkt")
 
@@ -39,7 +36,7 @@
 (provide api start-engine! start-product-engine!
          event-bus
          install-host! host-teardown!
-         host-open-capture! host-capture-window host-shortcut-registered?
+         host-open-capture! host-shortcut-registered?
          host-tray-live?)
 
 (define-runtime-path frontend-dist "../apps/desktop/dist")
@@ -47,96 +44,19 @@
 (define bus (make-event-bus))
 (define event-bus bus)
 
-;; The engine publishes `changed` on every mutation (publish! in
-;; racket/taskly/backend.rkt); relay it onto the glaze bus so both the
-;; native GLZ1 carrier and the HTTP SSE endpoint push it to every window.
-(engine:set-change-handler!
- (lambda (_snapshot)
-   (bus-broadcast! bus 'changed 'null)))
-;; Same authenticated carrier and path-free invalidation as V5.
+;; Successful planning mutations publish `changed`; relay it onto the
+;; glaze bus so every window refetches.
 (set-planning-change-handler!
  (lambda () (bus-broadcast! bus 'changed 'null)))
 
 ;; ---- Glaze native business record declarations --------------------
+
 (define TAppInfo
   (grecord "AppInfo"
            "version" GString
            "platform" GString
            "architecture" GString
-           "databasePath" GString
            "configPath" GString))
-
-(define TBackupPreview
-  (grecord "BackupPreview"
-           "format" GString
-           "version" GInt64
-           "listCount" GInt64
-           "taskCount" GInt64))
-
-(define TQuickAddParse
-  (grecord "QuickAddParse"
-           "text" GString
-           "dueDate" (goptional GString)
-           "dueTime" (goptional GString)))
-
-(define TSubtask
-  (grecord "Subtask"
-           "text" GString
-           "done" GBool))
-
-(define TTask
-  (grecord "Task"
-           "id" GInt64
-           "listId" GInt64
-           "listName" (goptional GString)
-           "text" GString
-           "completed" GBool
-           "dueDate" (goptional GString)
-           "dueTime" (goptional GString)
-           "notes" (goptional GString)
-           "createdAt" GString
-           "priority" GInt64
-           "tags" (glist GString)
-           "subtasks" (glist TSubtask)
-           "url" (goptional GString)))
-
-(define TReminderDecision
-  (grecord "ReminderDecision"
-           "token" GString
-           "kind" GString
-           "count" GInt64
-           "task" (goptional TTask)))
-
-(define TSettings
-  (grecord "Settings"
-           "language" GString
-           "theme" GString
-           "closeToTray" GString
-           "lastSelectedListId" GInt64
-           "databasePath" GString
-           "databaseName" GString
-           "defaultListId" GInt64))
-
-(define TSmartCounts
-  (grecord "SmartCounts"
-           "today" GInt64
-           "planned" GInt64
-           "all" GInt64
-           "completed" GInt64))
-
-(define TTodoList
-  (grecord "TodoList"
-           "id" GInt64
-           "name" GString
-           "icon" (goptional GString)
-           "color" (goptional GInt64)
-           "pendingCount" GInt64))
-
-(define TSnapshot
-  (grecord "Snapshot"
-           "counts" TSmartCounts
-           "lists" (glist TTodoList)
-           "tasks" (glist TTask)))
 
 (define TUpdateCheck
   (grecord "UpdateCheck"
@@ -163,118 +83,27 @@
    (health)
    (hasheq 'ok #t 'version app-version)]
 
-  ;; database lifecycle
-  [(POST "api/rpc/open_database" #:returns TSnapshot)
-   (openDatabase [path GString])
-   (rpc/json "open_database" (hasheq 'path path))]
-  [(POST "api/rpc/create_database" #:returns TSnapshot)
-   (createDatabase [folder GString] [name GString])
-   (rpc/json "create_database" (hasheq 'folder folder 'name name))]
-  [(POST "api/rpc/migrate_database" #:returns TSnapshot)
-   (migrateDatabase [folder GString])
-   ;; Actionable collision refusal before any write (PRODUCT-SPEC §6):
-   ;; the engine's copy failure would surface as a raw internal error.
-   (define target (build-path (path->complete-path (string-trim folder)) "taskly.sqlite"))
-   (when (file-exists? target)
-     (bad-param (format "target folder already holds a database: ~a" (path->string target))))
-   (rpc/json "migrate_database" (hasheq 'folder folder))]
-  [(POST "api/rpc/close_database" #:returns GNull)
-   (closeDatabase)
-   (rpc/json "close_database" (hasheq))]
-  [(POST "api/rpc/default_database" #:returns GString)
-   (defaultDatabase)
-   (rpc/json "default_database" (hasheq))]
-
-  ;; snapshot / tasks
-  [(POST "api/rpc/load_snapshot" #:returns TSnapshot)
-   (loadSnapshot [view GString] [listId (goptional GInt64)] [showCompleted GBool])
-   (rpc/json "load_snapshot"
-             (hasheq 'view view 'listId listId 'showCompleted showCompleted))]
-  [(POST "api/rpc/add_task" #:returns TTask)
-   (addTask [text GString] [listId (goptional GInt64)]
-            [dueDate (goptional GString)] [dueTime (goptional GString)]
-            [notes (goptional GString)])
-   (rpc/json "add_task"
-             (hasheq 'text text 'listId listId 'dueDate dueDate
-                     'dueTime dueTime 'notes notes))]
-  [(POST "api/rpc/update_task" #:returns TTask)
-   (updateTask [task TTask])
-   (rpc/json "update_task" (hasheq 'task task))]
-  [(POST "api/rpc/update_task_text" #:returns TTask)
-   (updateTaskText [id GInt64] [text GString])
-   (rpc/json "update_task_text" (hasheq 'id id 'text text))]
-  [(POST "api/rpc/set_completed" #:returns TTask)
-   (setCompleted [id GInt64] [completed GBool])
-   (rpc/json "set_completed" (hasheq 'id id 'completed completed))]
-  [(POST "api/rpc/delete_task" #:returns GBool)
-   (deleteTask [id GInt64])
-   (rpc/json "delete_task" (hasheq 'id id))]
-  [(POST "api/rpc/search_tasks" #:returns (glist TTask))
-   (searchTasks [keyword GString])
-   (rpc/json "search_tasks" (hasheq 'keyword keyword))]
-
-  ;; lists
-  [(POST "api/rpc/create_list" #:returns TTodoList)
-   (createList [name GString] [icon (goptional GString)] [color (goptional GInt64)])
-   (rpc/json "create_list" (hasheq 'name name 'icon icon 'color color))]
-  [(POST "api/rpc/update_list" #:returns TTodoList)
-   (updateList [item TTodoList])
-   (rpc/json "update_list" (hasheq 'item item))]
-  [(POST "api/rpc/delete_list" #:returns GBool)
-   (deleteList [id GInt64])
-   (rpc/json "delete_list" (hasheq 'id id))]
-
-  ;; parsing
-  [(POST "api/rpc/parse_due" #:returns GString)
-   (parseDue [expression GString])
-   (rpc/json "parse_due" (hasheq 'expression expression))]
-  [(POST "api/rpc/parse_quick_add" #:returns TQuickAddParse)
-   (parseQuickAdd [text GString])
-   (rpc/json "parse_quick_add" (hasheq 'text text))]
-
-  ;; reminders
-  [(POST "api/rpc/reminder_decisions" #:returns (glist TReminderDecision))
-   (reminderDecisions [startup GBool])
-   (rpc/json "reminder_decisions" (hasheq 'startup startup))]
-  [(POST "api/rpc/acknowledge_reminder" #:returns GBool)
-   (acknowledgeReminder [token GString] [phase GString])
-   (rpc/json "acknowledge_reminder" (hasheq 'token token 'phase phase))]
-
-  ;; settings
-  [(POST "api/rpc/get_settings" #:returns TSettings)
-   (getSettings)
-   (rpc/json "get_settings" (hasheq))]
-  [(POST "api/rpc/set_setting" #:returns TSettings)
+  ;; host preferences and identity
+  [(POST "api/rpc/set_setting" #:returns GString)
    (setSetting [key GString] [value GString])
-   (rpc/json "set_setting" (hasheq 'key key 'value value))]
+   (set_setting key value)]
   [(POST "api/rpc/get_setting" #:returns GString)
    (getSetting [key GString])
-   (rpc/json "get_setting" (hasheq 'key key))]
-
-  ;; backup / restore
-  [(POST "api/rpc/export_backup" #:returns GInt64)
-   (exportBackup [path GString])
-   (rpc/json "export_backup" (hasheq 'path path))]
-  [(POST "api/rpc/preview_backup" #:returns TBackupPreview)
-   (previewBackup [path GString])
-   (rpc/json "preview_backup" (hasheq 'path path))]
-  [(POST "api/rpc/restore_backup" #:returns TSnapshot)
-   (restoreBackup [path GString])
-   (rpc/json "restore_backup" (hasheq 'path path))]
-
-  ;; updates
-  [(POST "api/rpc/check_updates" #:returns TUpdateCheck)
-   (checkUpdates)
-   (rpc/json "check_updates" (hasheq))]
-  [(POST "api/rpc/start_download" #:returns GNull)
-   (startDownload)
-   (rpc/json "start_download" (hasheq))]
-  [(POST "api/rpc/update_state" #:returns TUpdateState)
-   (updateState)
-   (rpc/json "update_state" (hasheq))]
+   (get_setting key)]
   [(POST "api/rpc/app_info" #:returns TAppInfo)
    (appInfo)
-   (rpc/json "app_info" (hasheq))]
+   (app_info)]
+
+  ;; online update: the host verifies and downloads; the page installs.
+  [(POST "api/rpc/check_updates" #:returns TUpdateCheck)
+   (checkUpdates)
+   (on-worker/param check_updates)]
+  [(POST "api/rpc/start_download" #:returns GNull)
+   (startDownload)
+   (on-worker/param start_download)]
+  [(POST "api/rpc/update_state" #:returns TUpdateState)
+   (updateState)
+   (on-worker/param update_state)]
 
   ;; ---- host capabilities (not engine RPCs; outside the surface gate) ----
   ;; Open a Taskly link in the default browser (settings 关于 group, #157).
@@ -314,14 +143,6 @@
   [(POST "api/host/autostart_set" #:returns GValue)
    (autostartSet [enabled GBool])
    (host-autostart-set! enabled)]
-  ;; Quick-capture popup finished (task added or Esc): push `changed` so
-  ;; the main window refetches, then close the popup.
-  [(POST "api/host/capture_done" #:returns GBool)
-   (captureDone)
-   (bus-broadcast! bus 'changed 'null)
-   (define wv (unbox capture-wv))
-   (when (and wv (not (webview-closed? wv))) (webview-close wv))
-   #t]
 
   ;; Uses the existing authenticated Glaze carrier and persistent worker.
   ;; Product reminders are exclusively polled by the host, not a page.
@@ -329,8 +150,7 @@
    (planningCandidate [method GString] [args GValue])
    (cond
      [(equal? method "export-snapshot") (host-planning-export! args)]
-     [(equal? method "recover-copy") (host-planning-copy! 'recover args)]
-     [(equal? method "upgrade-copy") (host-planning-copy! 'upgrade args)]
+     [(equal? method "recover-copy") (host-planning-recover! args)]
      [(equal? method "select-database") (host-planning-select! args)]
      [(equal? method "prepare-new") (host-planning-new! args)]
      [(and (product-worker?) (member method '("reminders" "reminder-ack")))
@@ -345,7 +165,7 @@
   ;; ---- acceptance harness gate (#141 slice 5) ------------------------
   ;; The web UI carries an in-page journey harness (#e2e) because glaze
   ;; exposes no JS injection into the webview. These routes are inert
-  ;; unless TASKLY_E2E=1 (acceptance jobs / verify.rkt only); the page
+  ;; unless TASKLY_E2E=1 (acceptance jobs only); the page
   ;; harness additionally requires the #e2e hash AND enabled=true here.
   [(POST "api/host/e2e" #:returns GValue)
    (e2e)
@@ -404,13 +224,12 @@
               [else #f])])))
 
 ;; ---- thin host runtime (#141 slice 3) --------------------------------
-;; Tray + global hotkey + quick-capture popup + launch-at-login. The web
+;; Tray + global hotkey + launch-at-login. The web
 ;; UI stays the only chrome; these are the OS-deep capabilities the issue
 ;; keeps as thin-host duties. All callbacks run on foreign threads (tray
 ;; worker, hotkey message pump), so they re-bind current-app explicitly.
 
 (define main-wv (box #f))
-(define capture-wv (box #f))
 (define base-url (box #f))
 (define host-app (box #f))
 (define tray-handle (box #f))
@@ -472,22 +291,9 @@
             (and (product-worker?) (not (host-tray-live?))))
     (with-host-app (lambda () (app-quit! (unbox host-app))))))
 
-;; The global-hotkey quick-capture popup: a second, small web window on
-;; the same page (#capture route), same backend, same engine.
-(define (host-open-capture!)
-  (with-host-app
-   (lambda ()
-     (define wv (unbox capture-wv))
-     (if (and wv (not (webview-closed? wv)))
-         (webview-focus! wv)
-         (let ([w (open-app-window (string-append (unbox base-url) "#capture")
-                                   #:title "Taskly Quick Add"
-                                   #:width 620
-                                   #:height 150
-                                   #:on-close (lambda () (set-box! capture-wv #f)))])
-           (set-box! capture-wv w))))))
-
-(define (host-capture-window) (unbox capture-wv))
+;; The global shortcut brings the main window (and its capture field) to
+;; the front. There is no separate popup window.
+(define (host-open-capture!) (show-main!))
 
 (define (host-tray-live?) (and (unbox tray-handle) #t))
 
@@ -592,18 +398,15 @@
      (planning-candidate-export! generation target)
      (hasheq 'status "exported")]))
 
-;; Choosing a source and a new destination is deliberately separate
-;; from activation. The user keeps both original and current database.
-(define (host-planning-copy! kind args)
+;; Restoring a snapshot creates a new independent database; activation is
+;; a separate step. The user keeps both original and current database.
+(define (host-planning-recover! args)
   (define generation (planning-file-generation args))
   (planning-candidate-copy-check! generation)
   (define zh? (equal? (config-language (read-config)) "zh"))
-  (define upgrade? (eq? kind 'upgrade))
   (define source
     (host-pick-file
-     (if upgrade?
-         (if zh? "选择已关闭的 V5 数据库" "Choose a closed V5 database")
-         (if zh? "选择独立数据库备份" "Choose a standalone database snapshot"))
+     (if zh? "选择独立数据库备份" "Choose a standalone database snapshot")
      '()))
   (cond
     [(not (path-string? source)) (hasheq 'status "cancelled")]
@@ -611,15 +414,13 @@
      (define target
        (or (consume-staged-pick!)
            (save-file-dialog
-            #:title (if upgrade?
-                        (if zh? "保存升级后的新副本" "Save upgraded database copy")
-                        (if zh? "恢复为新数据库" "Restore to a new database"))
-            #:default-name (if upgrade? "taskly-upgraded.sqlite" "taskly-recovered.sqlite")
+            #:title (if zh? "恢复为新数据库" "Restore to a new database")
+            #:default-name "taskly-recovered.sqlite"
             #:filters '())))
      (cond
        [(not (path-string? target)) (hasheq 'status "cancelled")]
        [else
-        (planning-candidate-prepare-copy! generation kind source target)
+        (planning-candidate-recover! generation source target)
         (hasheq 'status "prepared")])]))
 
 (define (host-planning-select! args)
@@ -628,7 +429,7 @@
   (define target
     (host-pick-file
      (if (equal? (config-language (read-config)) "zh")
-         "打开 V6 数据库" "Open V6 database")
+         "打开数据库" "Open database")
      '()))
   (if (path-string? target)
       (let ([state (planning-candidate-select! generation target)])
@@ -777,25 +578,23 @@
   (when t (with-handlers ([exn:fail? (lambda (_) (void))]) (tray-close t)))
   (set-box! tray-handle #f))
 
-;; Only trusted host code can choose the worker owner. The default main
-;; module still uses legacy; a second call must not hide a mode mismatch.
-(define (start-engine! #:database-owner [owner 'legacy])
-  (start-business-worker! #:database-owner owner))
+;; The development entry: selection and lease paths come from the
+;; TASKLY_PLANNING_SELECTION / lease-root configuration under the e2e gate.
+(define (start-engine!)
+  (start-business-worker!))
 
-;; Trusted entry for the product-mode verifier and eventual desktop cutover.
-;; Never set TASKLY_E2E. Selection/lease paths are independent of overrides.
+;; Trusted entry for the packaged app and the acceptance verifier.
+;; Never set TASKLY_E2E. Selection/lease paths are fixed application-home
+;; paths and cannot be overridden by the environment.
 (define (start-product-engine!)
   (define dir (path->complete-path (taskly-directory)))
   (when (link-exists? dir) (error 'taskly "Invalid product data directory."))
   (make-directory* dir)
-  (start-business-worker! #:database-owner 'planning
-                          #:product-config (list (product-planning-selection-file)
+  (start-business-worker! #:product-config (list (product-planning-selection-file)
                                                  (product-planning-lease-root))))
 
 ;; Product entry: the packaged app runs the planning worker with the
-;; fixed application-home selection and lease paths. The legacy store is
-;; reachable only through the explicit legacy ownership the verifier and
-;; the V5 upgrade copy use; the packaged entry never selects it.
+;; fixed application-home selection and lease paths.
 (module+ main
   (start-product-engine!)
 
@@ -828,3 +627,4 @@
 ;; Test-only bindings, not a new host route or public RPC.
 (module+ e2e-test
   (provide host-e2e-state host-e2e-fs host-e2e-report!))
+

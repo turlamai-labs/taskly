@@ -2,9 +2,8 @@
 # Verifies the shared string sources stay coherent (shared/spec/UPDATE.md,
 # DATA-FORMAT §"i18n").
 #
-# The single glaze web host consumes a generated table
-# (apps/desktop/src/i18n.ts, via scripts/gen-web-i18n.py); the tray reads
-# shared/i18n directly at install time. There is nothing to sync by hand —
+# Only the host tray consumes shared/i18n, read directly at install time.
+# There is nothing to sync by hand —
 # this check validates the source of truth instead:
 #   - shared/i18n/{zh,en}.json parse as flat string→string objects
 #   - both languages expose the exact same key set

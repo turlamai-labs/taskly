@@ -7,7 +7,7 @@
 (provide (struct-out task-plan)
          validate-plan! civil-day? next-occurrence
          plan-in-view? plan-future-day daily-focus-toggle
-         legacy-task-plan)
+         deadline-plan)
 
 ;; #f means absent. recurrence is 'none, 'daily, 'weekly or 'monthly.
 ;; Monthly anchor is independent of the clamped occurrence start.
@@ -140,9 +140,9 @@
         [(>= (length ids) 3) (values 'full ids)]
         [else (values 'added (append ids (list id)))]))
 
-;; Non-destructive v5 projection: due_date is a deadline, never an invented
-;; start; the original timestamp remains in the legacy fields. Completed
+;; A deadline read from due_date: never an invented start; the original
+;; timestamp remains in the task fields. Completed
 ;; date is unknown and must not be invented from created_at.
-(define (legacy-task-plan due-date)
+(define (deadline-plan due-date)
   (when due-date (check-day! due-date))
   (task-plan 'anytime #f due-date 'none #f))

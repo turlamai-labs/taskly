@@ -1,11 +1,10 @@
 #hasheq(
  (version . 1)
- ;; Executable acceptance contract for the glaze rewrite (issue #141).
- ;; The native-host / package / native-ui kinds are retired: packaging is
- ;; proven by release.yml + ci.yml package-smoke, and the UI journeys run
- ;; in the REAL glaze window on every platform (web-ui kind, verify.rkt).
- ;; scripts/acceptance/run-suites.rkt executes the suites for the current
- ;; platform and archives evidence under .glaze/acceptance/.
+ ;; Executable acceptance contract. Packaging is proven by release.yml +
+ ;; ci.yml package-smoke; the UI journeys run in the REAL glaze window on
+ ;; every platform (web-ui kind). scripts/acceptance/run-suites.rkt
+ ;; executes the suites for the current platform and archives evidence
+ ;; under .glaze/acceptance/.
  (requirements
   . (#hasheq((kind . contract) (platforms . (windows macos linux)))
      #hasheq((kind . bridge) (platforms . (windows macos linux)))
@@ -17,16 +16,14 @@
              (kind . contract)
              (platforms . (windows macos linux))
              (command . ("raco" "test"
-                         "racket/tests/backend-test.rkt"
-                         "racket/tests/cli-update-test.rkt"
-                         "racket/tests/core-test.rkt"
-                         "racket/tests/dto-test.rkt"
-                         "racket/tests/updater-test.rkt"))
+                         "racket/tests/updater-test.rkt"
+                         "racket/tests/planning-session-test.rkt"
+                         "racket/tests/planning-cli-test.rkt"))
              (timeout-seconds . 600))
-     #hasheq((id . business-contract)
+     #hasheq((id . bridge-contract)
              (kind . bridge)
              (platforms . (windows macos linux))
-             (command . ("raco" "test" "racket/tests/business-contract-test.rkt"))
+             (command . ("raco" "test" "backend/tests/planning-candidate-test.rkt"))
              (timeout-seconds . 300))
      #hasheq((id . adapter-contract)
              (kind . contract)
@@ -48,22 +45,13 @@
                          "--identifier" "app.taskly.Taskly"
                          "--out" ".glaze/acceptance/build"))
              (timeout-seconds . 1800))
-     #hasheq((id . web-ui-journeys)
-             (kind . web-ui)
-             (platforms . (windows macos linux))
-             (command . ("racket" "verify.rkt"))
-             (timeout-seconds . 900)
-             (evidence . (".glaze/verify/taskly-window.png"
-                          ".glaze/verify/taskly-capture.png"
-                          ".glaze/verify/taskly-e2e.png")))
-     #hasheq((id . planning-exclusive-windows)
+     #hasheq((id . planning-exclusive)
              (kind . web-ui)
              (platforms . (windows macos linux))
              (command . ("racket" "verify-planning-exclusive.rkt"))
              (timeout-seconds . 300)
-             (evidence . (".glaze/verify/taskly-exclusive-workspace.png"
-                          ".glaze/verify/taskly-exclusive-capture.png")))
-     #hasheq((id . planning-recovery-windows)
+             (evidence . (".glaze/verify/taskly-exclusive-workspace.png")))
+     #hasheq((id . planning-recovery)
              (kind . web-ui)
              (platforms . (windows macos linux))
              (command . ("racket" "verify-planning-recovery.rkt"))

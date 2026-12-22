@@ -1,5 +1,5 @@
 // Candidate-only workspace. Real Racket state, no local demo fallback.
-import { createPlanningCandidate, planningCandidateStatus, planningSelection, planningStartup, onEngineChanged, type DatabaseOwner, type PlanningCandidateClient, type Plan, type PlanningView, type PlanningSnapshot, type PlanningRow, type PlanningDetail, type DetailDraft } from '@taskly/core';
+import { createPlanningCandidate, planningSelection, planningStartup, onEngineChanged, type PlanningCandidateClient, type Plan, type PlanningView, type PlanningSnapshot, type PlanningRow, type PlanningDetail, type DetailDraft } from '@taskly/core';
 import '../../../design/prototype/planning.css';
 import { createRefreshQueue } from './planning-refresh';
 import { createDatabaseDialog } from './planning-database';
@@ -21,7 +21,7 @@ const button=(text:string, action:()=>void, cls?:string)=>{const b=el('button',t
 const input=(type:string,value:string)=>{const x=el('input');x.type=type;x.value=value;return x;};
 const field=(name:string,x:HTMLElement)=>{const l=el('label',name);l.append(x);return l;};
 
-export async function bootPlanning(startupOwner?:DatabaseOwner|'unavailable'):Promise<void>{
+export async function bootPlanning():Promise<void>{
   document.body.className='planning';
   document.body.replaceChildren();
   await loadPlanningPreferences();
@@ -37,7 +37,7 @@ export async function bootPlanning(startupOwner?:DatabaseOwner|'unavailable'):Pr
     if(info.action!=='retry'){
       const preferred=info.action;
       const dialog=createDatabaseDialog();
-      const open=button(preferred==='new'?tr('创建新数据库','Create new database'):preferred==='upgrade'?tr('升级旧版数据库','Upgrade previous database'):tr('管理数据库','Manage database'),()=>void dialog.open(preferred),'primary-action');
+      const open=button(preferred==='new'?tr('创建新数据库','Create new database'):tr('管理数据库','Manage database'),()=>void dialog.open(preferred),'primary-action');
       open.id='databaseGateOpen';gate.append(open);document.body.append(dialog.element);
       manage=()=>void dialog.open();
     }
@@ -54,26 +54,12 @@ export async function bootPlanning(startupOwner?:DatabaseOwner|'unavailable'):Pr
   }
   let api:PlanningCandidateClient;
   let boundGeneration:number;
-  let exclusiveOwner=false;
   try {
-    if(startupOwner==='unavailable'){unavailable('unavailable');return;}
-    const owner=startupOwner??await planningStartup.owner();
-    if(owner==='planning'){
-      exclusiveOwner=true;
-      const activation=await planningStartup.activate();
-      if(activation.mode!=='active'){unavailable(activation.mode);return;}
-      boundGeneration=activation.generation;
-    }else{
-      // Preserve the explicitly gated legacy development candidate only.
-      // A failed exclusive activation can never reach this branch.
-      const binding=await planningCandidateStatus();
-      if(!binding.enabled){
-        const discovery=await planningSelection.startupStatus();
-        unavailable(discovery.available?(discovery.mode==='selection-present'?'selection-unavailable':discovery.mode):'unavailable');
-        return;
-      }
-      boundGeneration=binding.generation;
-    }
+    // The host owns startup negotiation: activate the persisted selection
+    // or report a recovery outcome. No page-side fallback.
+    const activation=await planningStartup.activate();
+    if(activation.mode!=='active'){unavailable(activation.mode);return;}
+    boundGeneration=activation.generation;
     api=createPlanningCandidate(boundGeneration);
   }catch{unavailable('unavailable');return;}
   let undoToken:number|null=null;
@@ -293,7 +279,7 @@ export async function bootPlanning(startupOwner?:DatabaseOwner|'unavailable'):Pr
   // Ordinary bound planning documents only. Dedicated verifier journeys
   // exercise preferences without contacting the live signed feed.
   const startupQuery=new URLSearchParams(location.search);
-  if(exclusiveOwner&&!['recovery-e2e','exclusive-e2e','planning-e2e'].some(key=>startupQuery.has(key))){
+  if(!['recovery-e2e','exclusive-e2e','planning-e2e'].some(key=>startupQuery.has(key))){
     void settings.checkSilently();
   }
   if(startupQuery.get('recovery-e2e')==='1'){

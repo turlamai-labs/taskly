@@ -1,8 +1,8 @@
 #lang racket/base
-;; Staged v6 migration on an isolated candidate connection only.
-;; Never called by the v5 open path. The caller owns backup and cutover.
+;; Planning storage. One schema, created in a single step; there is no
+;; older store to migrate from.
 (require db racket/match json "planning.rkt" "errors.rkt" "clock.rkt" "validation.rkt" "model.rkt")
-(provide migrate-planning-candidate! candidate-plan candidate-set-plan!
+(provide create-planning-schema! ensure-planning-schema! candidate-plan candidate-set-plan!
          candidate-complete! candidate-reopen! candidate-focus candidate-toggle-focus!
          candidate-review (struct-out planning-review)
          candidate-create-task! candidate-delete-task! candidate-move-task!
@@ -13,9 +13,9 @@
 (define (fail message) (raise-taskly 'database 4 message))
 (define (nullable value) (if value value sql-null))
 (define (value-or-false v) (if (sql-null? v) #f v))
-;; The experimental sync store has a distinct on-disk version. Only
-;; the trusted capture adapter may reuse V6 business functions on its
-;; explicitly checked connection; ordinary V6 sessions still reject it.
+;; The sync store has a distinct on-disk version. Only the trusted
+;; capture adapter may reuse business functions on its explicitly checked
+;; connection; ordinary sessions still reject it.
 (define experimental-sync-connection (make-parameter #f))
 (define (require-v6 conn)
   (define version (query-value conn "PRAGMA user_version"))
@@ -30,33 +30,40 @@
       (fail "Expected an experimental synchronization store."))
     (parameterize ([experimental-sync-connection conn]) (proc))))
 
-(define (migrate-planning-candidate! conn)
+;; The complete planning schema, created in one transaction on a private
+;; empty connection. A failure leaves no partial schema behind.
+(define (create-planning-schema! conn)
+  (unless (and (= 0 (query-value conn "PRAGMA user_version"))
+               (null? (query-rows conn "SELECT name FROM sqlite_master")))
+    (fail "Schema creation requires an empty database."))
   (call-with-transaction
    conn
    (lambda ()
-     (define version (query-value conn "PRAGMA user_version"))
-     (cond
-       [(= version 6)
-        ;; Unreleased candidate checkpoints may predate the area tables.
-        (query-exec conn "CREATE TABLE IF NOT EXISTS areas (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE)")
-        (query-exec conn "CREATE TABLE IF NOT EXISTS project_areas (project_id INTEGER PRIMARY KEY REFERENCES lists(id) ON DELETE CASCADE, area_id INTEGER NOT NULL REFERENCES areas(id))")]
-       [(= version 5)
-        ;; Validate all legacy dates before writing anything. No guessed
-        ;; dates, completion timestamps or start dates.
-        (for ([row (in-list (query-rows conn "SELECT id, due_date FROM tasks"))])
-          (define due (value-or-false (vector-ref row 1)))
-          (when (and due (not (civil-day? due)))
-            (fail (format "Invalid legacy due date on task ~a." (vector-ref row 0)))))
-        (query-exec conn "CREATE TABLE task_plans (task_id INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, schedule TEXT NOT NULL CHECK(schedule IN ('inbox','anytime','someday','dated')), start_date TEXT, deadline TEXT, recurrence TEXT NOT NULL CHECK(recurrence IN ('none','daily','weekly','monthly')), anchor INTEGER, completed_on TEXT, successor_id INTEGER)")
-        (query-exec conn "INSERT INTO task_plans(task_id,schedule,deadline,recurrence) SELECT id,'anytime',due_date,'none' FROM tasks")
-        (query-exec conn "CREATE TABLE daily_focus (day TEXT NOT NULL, slot INTEGER NOT NULL CHECK(slot BETWEEN 1 AND 3), task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, PRIMARY KEY(day,slot), UNIQUE(day,task_id))")
-        (query-exec conn "CREATE TABLE areas (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE)")
-        (query-exec conn "CREATE TABLE project_areas (project_id INTEGER PRIMARY KEY REFERENCES lists(id) ON DELETE CASCADE, area_id INTEGER NOT NULL REFERENCES areas(id))")
-        ;; SQLite user_version participates in the transaction. A failed
-        ;; migration must leave schema and version at v5 together.
-        (query-exec conn "PRAGMA user_version = 6")]
-       [else (fail "Planning migration requires a v5 candidate.")])
-     (query-exec conn "CREATE TABLE IF NOT EXISTS task_order (task_id INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, rank INTEGER NOT NULL CHECK(rank>0))"))))
+     (query-exec conn "CREATE TABLE lists (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, icon TEXT, color INTEGER, created_at TEXT NOT NULL)")
+     (query-exec conn "CREATE TABLE tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, list_id INTEGER, text TEXT NOT NULL, due_date TEXT, due_time TEXT, completed INTEGER DEFAULT 0, created_at TEXT NOT NULL, notes TEXT, priority INTEGER DEFAULT 0, tags TEXT, subtasks TEXT, url TEXT, FOREIGN KEY (list_id) REFERENCES lists (id))")
+     (create-planning-indexes! conn)
+     (create-planning-tables! conn)
+     (query-exec conn "PRAGMA user_version = 6"))))
+
+;; Databases written by 0.3.0 may predate the area and order tables.
+;; The additions are idempotent and never touch existing rows.
+(define (ensure-planning-schema! conn)
+  (call-with-transaction
+   conn
+   (lambda ()
+     (create-planning-tables! conn))))
+
+(define (create-planning-indexes! conn)
+  (query-exec conn "CREATE INDEX IF NOT EXISTS idx_tasks_list_id ON tasks(list_id)")
+  (query-exec conn "CREATE INDEX IF NOT EXISTS idx_tasks_completed ON tasks(completed)")
+  (query-exec conn "CREATE INDEX IF NOT EXISTS idx_tasks_due_date ON tasks(due_date)"))
+
+(define (create-planning-tables! conn)
+  (query-exec conn "CREATE TABLE IF NOT EXISTS task_plans (task_id INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, schedule TEXT NOT NULL CHECK(schedule IN ('inbox','anytime','someday','dated')), start_date TEXT, deadline TEXT, recurrence TEXT NOT NULL CHECK(recurrence IN ('none','daily','weekly','monthly')), anchor INTEGER, completed_on TEXT, successor_id INTEGER)")
+  (query-exec conn "CREATE TABLE IF NOT EXISTS daily_focus (day TEXT NOT NULL, slot INTEGER NOT NULL CHECK(slot BETWEEN 1 AND 3), task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, PRIMARY KEY(day,slot), UNIQUE(day,task_id))")
+  (query-exec conn "CREATE TABLE IF NOT EXISTS areas (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE)")
+  (query-exec conn "CREATE TABLE IF NOT EXISTS project_areas (project_id INTEGER PRIMARY KEY REFERENCES lists(id) ON DELETE CASCADE, area_id INTEGER NOT NULL REFERENCES areas(id))")
+  (query-exec conn "CREATE TABLE IF NOT EXISTS task_order (task_id INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, rank INTEGER NOT NULL CHECK(rank>0))"))
 
 (define (candidate-plan conn id)
   (require-v6 conn)
@@ -82,8 +89,8 @@
                  (nullable (task-plan-deadline plan))
                  (symbol->string (task-plan-recurrence plan))
                  (nullable (task-plan-anchor plan)) id)
-     ;; Keep legacy deadline projection intact. A cleared deadline must
-     ;; not retain a legacy reminder time.
+     ;; Keep the deadline projection intact. A cleared deadline must
+     ;; not retain a reminder time.
      (query-exec conn "UPDATE tasks SET due_date=?, due_time=CASE WHEN ? IS NULL THEN NULL ELSE due_time END WHERE id=?"
                  (nullable (task-plan-deadline plan))
                  (nullable (task-plan-deadline plan)) id)
@@ -189,8 +196,7 @@
    (filter (lambda (id) (plan-in-view? (candidate-plan conn id) 'today day)) ids)
    (filter (lambda (id) (plan-in-view? (candidate-plan conn id) 'inbox day)) ids)))
 
-;; Candidate CRUD. Use this boundary exclusively; never mix v5 mutation
-;; helpers with a v6 connection. NULL list_id means unassigned.
+;; Candidate CRUD. Use this boundary exclusively. NULL list_id means unassigned.
 (define (check-project conn project)
   (when (and project
              (not (query-maybe-value conn "SELECT id FROM lists WHERE id=?" project)))
@@ -308,9 +314,8 @@
      (query-exec conn "DELETE FROM lists WHERE id=?" id)
      (void))))
 
-;; The explicit legacy rmlist command historically deletes the list AND
-;; its tasks. Keep this separate from ordinary project deletion, which
-;; detaches tasks. No wire action exposes this destructive variant.
+;; Destructive list deletion removes the list AND its tasks. Keep this
+;; separate from ordinary project deletion, which detaches tasks. No wire action exposes this destructive variant.
 (define (candidate-delete-project-with-tasks! conn id)
   (call-with-transaction
    conn

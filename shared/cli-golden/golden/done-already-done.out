@@ -1,9 +1,0 @@
-{
-  "id": 3,
-  "listId": 1,
-  "listName": "\u5de5\u4f5c",
-  "text": "\u5df2\u5b8c\u6210\u7684\u5386\u53f2\u4efb\u52a1",
-  "completed": true,
-  "dueDate": "2026-09-10",
-  "createdAt": "{{now}}"
-}

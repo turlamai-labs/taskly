@@ -12,7 +12,7 @@ This is a **non-commercial development product**. The previous 2026-10 authoriza
 
 ## Owner decision — 2026-12-03 Apple native line
 
-Use Rivet + shared SwiftUI for iOS/iPadOS, then macOS after device and parity qualification; keep current Glaze desktop releases, and retain Glaze on Windows/Linux. Product planning improvements precede schema changes and broad UI porting. Import `racket/taskly/business-backend.rkt` from mobile; never import the desktop signed updater into App Store bundles. Separate host dependencies, shared domain and data format. See ARCHITECTURE.md and #168. This is a development decision, not a supported-platform or release claim.
+Use Rivet + shared SwiftUI for iOS/iPadOS, then macOS after device and parity qualification; keep current Glaze desktop releases, and retain Glaze on Windows/Linux. Product planning improvements precede schema changes and broad UI porting. Reuse the core (`planning-session.rkt`, `planning-wire.rkt`) from mobile; never import the desktop signed updater into App Store bundles. Separate host dependencies, shared domain and data format. See ARCHITECTURE.md and #168. This is a development decision, not a supported-platform or release claim.
 
 ## Owner decision — 2026-12-13 storage and synchronization (#213)
 
@@ -23,7 +23,7 @@ belongs to Directory; do not implement a third mode. One Racket business core
 and one logical synchronization model; no raw live SQLite/WAL replication,
 provider-specific sync integrations, or mandatory server/account. See
 ARCHITECTURE.md for the technical boundary and #213 for the delivery queue.
-Finish current V6 acceptance and release first; do not claim unimplemented
+Finish the current acceptance and release first; do not claim unimplemented
 sync, mobile, browser or Docker support. Preserve #161's main-canvas design.
 
 ## Required policy discovery at each slice
@@ -52,28 +52,30 @@ inputs must be reported as unverified, not silently claimed current.
 
 ## 这是什么
 
-Taskly 是基于 Glaze 的待办应用（monorepo）：**独立 Racket 业务层 + 单一 Glaze 宿主（web UI）**。业务通过 Glaze 类型化路由进入持久业务 Worker；SQLite 连接由该 Worker 持有。
+Taskly 是基于 Glaze 的本地规划应用（monorepo）：**一个 Racket 核心 + 一个 Glaze 宿主（web UI）+ 一个命令行**。核心实现任务模型、规划规则、SQLite 存储和备份；宿主与命令行都调用它。数据库同一时间只有一个写入者（本地租约）。
 
-| 组件 | 技术 | 目录 | 验证状态 |
+| 组件 | 技术 | 目录 | 验证 |
 |---|---|---|---|
-| 领域核心 + CLI | Racket CS 9.3 | `racket/taskly/`（+ `racket/tests/`） | ✅ 契约测试 + 63 例 golden CLI 全绿 |
-| glaze 适配器 + 薄宿主 | Racket（glaze pin） | `backend/` | ✅ 三平台 CI + 真窗 verify |
-| Web UI（唯一界面） | TypeScript + Vite | `apps/desktop/`（+ `packages/core/` 生成客户端） | ✅ 三平台真窗 §6 全旅程 |
+| 领域核心 + CLI | Racket CS 9.3 | `racket/taskly/`（+ `racket/tests/`） | `raco test racket/tests` |
+| glaze 适配器 + 宿主 | Racket（glaze pin） | `backend/`（+ `backend/tests/`） | `raco test backend/tests`、真窗 verify |
+| Web UI（唯一界面） | TypeScript + Vite | `apps/desktop/`（+ `packages/core/` 生成客户端） | `pnpm -r run check`、Node 测试、真窗旅程 |
 
-`packages/core/src/rpc.ts` 由 `scripts/gen-rpc-types.py` 从 `glaze-schema.json` 生成，`glaze-schema.json` 由 `raco glaze schema write` 生成，**都不要手改**；`scripts/check-rpc-surface.py` 门禁路由/生成客户端/契约三者对齐。架构决策记录：`ARCHITECTURE.md`；三平台原生宿主迁移史只在 git 历史（原生线止于 `51c9c1c`，glaze 换线见 issue #141）。桌面发现 Glaze 能力缺口直接提上游 issue/PR；独立 Apple 原生线按 #168 处理。
+`packages/core/src/rpc.ts` 由 `scripts/gen-rpc-types.py` 从 `glaze-schema.json` 生成，`glaze-schema.json` 由 `raco glaze schema write` 生成，**都不要手改**；`scripts/check-rpc-surface.py` 门禁路由/生成客户端/契约三者对齐。架构决策记录：`ARCHITECTURE.md`。桌面发现 Glaze 能力缺口直接提上游 issue/PR；独立 Apple 原生线按 #168 处理。
+
+核心源码只有 `racket/taskly/planning-store.rkt` 一个模块执行 SQL；不要在其他模块里打开数据库。
 
 ## 快速命令
 
 ```bash
 # 核心（任何平台）
-raco test racket/         # 契约测试
-racket scripts/acceptance/run-suites.rkt  # 当前平台完整验收：契约、业务接口、glaze 构建、真窗 §6 旅程、更新
-racket verify.rkt         # 真窗冒烟 + §6 全旅程（需图形会话；Linux CI 用 dbus+xvfb）
-scripts/taskly-cli.sh list --json                          # dev CLI（系统 racket）
-python3 shared/cli-golden/runner.py --binary scripts/taskly-cli.sh   # 63 例 golden 套件（--record 重录）
+raco test racket/tests backend/tests     # 核心与宿主测试
+racket scripts/acceptance/run-suites.rkt  # 当前平台完整验收：契约、业务接口、glaze 构建、真窗旅程、更新
+racket verify-planning-exclusive.rkt     # 真窗：外部写入、草稿保留、刷新（需图形会话；Linux CI 用 dbus+xvfb）
+racket verify-planning-recovery.rkt      # 真窗：首次使用、快照导出与恢复
+scripts/taskly.sh snapshot '{"day":"2026-12-22","view":"inbox","project":null}' --db tasks.sqlite   # dev CLI（Windows 用 scripts\taskly.cmd）
 
 # UI / 适配器
-pnpm install && pnpm check && pnpm build   # web UI 类型检查 + 构建
+pnpm install && pnpm -r run check && pnpm -r run build   # web UI 类型检查 + 构建
 raco glaze schema write   # 重生成 glaze-schema.json（路由变更后）
 python3 scripts/gen-rpc-types.py           # 重生成 packages/core/src/rpc.ts
 raco glaze build --entry backend/main.rkt --name Taskly --version "$(cat VERSION)" --identifier app.taskly.Taskly --out dist
@@ -83,8 +85,7 @@ bash scripts/check-release-version.sh [tag]   # VERSION == product.rktd == versi
 scripts/make-update-manifest.sh v<ver> <dist-dir>   # 签名更新清单（Ed25519，需 OpenSSL 3）
 
 # i18n / emoji 单源同步
-python3 scripts/gen-web-i18n.py   # shared/i18n → apps/desktop/src/i18n.ts（生成物）
-scripts/sync-i18n.sh --check    # CI 模式：校验 zh/en 键齐 + emoji.json 可解析
+scripts/sync-i18n.sh --check    # 校验 zh/en 键齐 + emoji.json 可解析
 ```
 
 开始修改已有 checkout 前，必须先检查 `git status`，再以 fast-forward-only
@@ -93,73 +94,74 @@ scripts/sync-i18n.sh --check    # CI 模式：校验 zh/en 键齐 + emoji.json �
 
 `taskly-acceptance.rktd` 是可执行的完成定义，由 `scripts/acceptance/run-suites.rkt`
 按平台执行（逐 suite 日志 + summary + evidence 校验）。Agent 不得通过删除
-requirement、放宽断言、改 golden 期望或用 CLI 代替 GUI 行为来让变更变绿；
-required suite 只要在声明平台未执行、超时、失败或没有生成本次运行的新证据，
-就不能称为完成。真窗旅程的门禁与平台例外声明在 PRODUCT-SPEC §6。
+requirement、放宽断言或用 CLI 代替 GUI 行为来让变更变绿；required suite 只要
+在声明平台未执行、超时、失败或没有生成本次运行的新证据，就不能称为完成。
 
-发布 = 改 `VERSION` + `product.rktd` + `racket/taskly/version.rkt` + `package.json` + `CHANGELOG.md`（同值）→ 推 tag `v*`，release.yml 自动打包三平台 + SHA256SUMS + 签名 update manifest（保留 schema-1 签名格式，`scripts/sign-update-manifest.rkt` 使用 Glaze）。
+发布 = 改 `VERSION` + `product.rktd` + `racket/taskly/version.rkt` + `racket/info.rkt` + `package.json` + `CHANGELOG.md`（同值）→ PR → CI 绿后合并 → 推 tag `v*`，release.yml 自动打包三平台 + SHA256SUMS + 签名 update manifest。
 
 ## 实现路由（agent 按任务读真源）
 
-- **实现界面**：以 `design/prototype/` 为准——对照 HTML/CSS/JS 与实物截图验收，不依赖散文复述。原型里契约与脚手架混用（假数据、`TODAY` 常量）；行为拿不准时以 `shared/spec/PRODUCT-SPEC.md` 为准，不要从 JS 反推契约。
-- **Token/几何值**：唯一真源 = `design/prototype/shared.css`；web UI 经 `apps/desktop/src/style.css` 的 `@import` 单源引用（database-flow.css 同）。单一 web 宿主后无跨宿主常量门禁（旧三腿门禁已退役）；改值 = 只改 shared.css。
-- **行为契约**：`shared/spec/PRODUCT-SPEC.md`（§6 场景表 = 验收测试计划，覆盖映射见表后 Coverage map）；视觉语义 = `shared/spec/DESIGN-TOKENS.md`（值已指向 shared.css，只记语义与决策）。
+- **实现界面**：以 `design/prototype/planning.html` 为准——对照 HTML/CSS/JS 与实物截图验收，不依赖散文复述。行为拿不准时以 `shared/spec/PRODUCT-SPEC.md` §13 为准，不要从 JS 反推契约。
+- **Token/几何值**：唯一真源 = `design/prototype/shared.css`；web UI 经 `apps/desktop/src/style.css` 的 `@import` 单源引用。改值 = 只改 shared.css。
+- **行为契约**：`shared/spec/PRODUCT-SPEC.md` §13（规划产品）与 §6 场景表；视觉语义 = `shared/spec/DESIGN-TOKENS.md`。
 - **动共享层**（spec/prototype/scripts/taskly-acceptance.rktd）先 issue 声明，契约与实现同 commit 落账。
 
 ## 契约文档（改任何行为前必读，改动必须同步契约）
 
 | 文档 | 内容 |
 |---|---|
-| `shared/spec/DATA-FORMAT.md` | SQLite schema、列↔字段映射、日期存储格式、WAL、`~/.taskly/config.ini`、默认「工作」列表 |
-| `shared/spec/CLI-SPEC.md` | 子命令、`--json` 字段名与顺序、退出码 0/1/2/3/4、`--due` 语法全集、golden 套件对比规则 |
-| `shared/spec/PRODUCT-SPEC.md` | 视图/过滤/排序、任务行交互、提醒调度、验证上限 |
+| `shared/spec/DATA-FORMAT.md` | 文件位置、SQLite schema（user_version 6）、备份 JSON v2、快照、独占租约、config.ini |
+| `shared/spec/CLI-SPEC.md` | 命令行：方法、JSON 字段、plan 枚举、退出码 0/1/2/4、快速添加语法 |
+| `shared/spec/PRODUCT-SPEC.md` | 视图/排程规则/重复/专注与回顾、宿主行为、真窗验收 |
+| `shared/spec/SYNC-REVISIONS.md` | 多设备同步的修订/发件箱模型（#213，进行中） |
 | `shared/spec/DESIGN-TOKENS.md` | 色板、emoji/颜色选择器契约 |
 | `shared/spec/UPDATE.md` | 更新清单格式、Ed25519 签名、逐平台更新器状态 |
-| `shared/i18n/{zh,en}.json` | 全部用户可见文案，宿主副本必须逐字节一致 |
-| `shared/emoji.json` | 清单图标 emoji 单源（8 分类×12，Win10 字体安全） |
+| `shared/i18n/{zh,en}.json` | 宿主托盘文案；web UI 文案在各自源码的 `tr()` 调用里 |
+| `shared/emoji.json` | 项目图标 emoji 单源 |
 
 ## 改动契约（不要破坏）
 
-- **golden 套件是 CLI 的字节级契约**：改 CLI 行为 → 先改 `CLI-SPEC.md`，再 `--record` 重录，人工 review diff。新 case 必须录制，禁止静默跳过；禁止空 `args` 的 case（会启动 GUI）
-- **DB schema**：加列/迁移必须 bump `user_version` + 更新 DATA-FORMAT.md（核心只有 `racket/taskly/db.rkt` 一个实现）
-- **CLI JSON**：task 对象 `id, listId, listName, text, completed, dueDate, dueTime, notes, createdAt`（null 省略、2 空格缩进、非 ASCII `\uXXXX` 转义）；错误走 stderr `{"ok":false,"error":…,"exitCode":N}`
-- **RPC 契约**：改 `backend.rkt` 的 RPC/事件 → `scripts/gen-rpc-types.py` + `raco glaze schema write` 重生成客户端与基线 → `scripts/check-rpc-surface.py` 与 `raco glaze schema check --json` 门禁 → 适配器路由 1:1 对齐
-- **提醒**：旧发布线仅持久化字段；V6 产品宿主已接入 Glaze 通知调度候选，系统实际显示仍需验证；权限拒绝/传输失败不得崩溃或重复重试（0.6.1 macOS 崩溃事故是永久回归教训）
-- **`~/.taskly/` 路径约定**：GUI/CLI/云盘同步都依赖它
+- **CLI JSON**：`planning-wire.rkt` 的 `shape` 要求字段精确匹配——改请求/响应字段 → 同步 `CLI-SPEC.md` + `planning-cli-test.rkt` + `planning-wire-test.rkt`；错误走 stderr `{"ok":false,"error":…,"exitCode":N}`
+- **DB schema**：改表必须 bump `user_version` + 更新 DATA-FORMAT.md + `planning-store-test.rkt`；没有迁移路径，直接改 schema 即可（无用户）
+- **RPC 契约**：改 `backend/main.rkt` 的路由 → `raco glaze schema write` + `scripts/gen-rpc-types.py` 重生成客户端与基线 → `scripts/check-rpc-surface.py` 与 `raco glaze schema check --json` 门禁
+- **独占访问**：任何新的数据库入口都要经 `open-planning-session`（先取租约，再查 sidecar，再开 SQLite）；不要绕过它直接 `sqlite3-connect`
+- **提醒**：宿主拥有唯一的提醒定时器并负责 ack；页面不得轮询或 ack；权限拒绝/传输失败不得崩溃或重复重试
+- **`~/.taskly/` 路径约定**：`planning-selection.json` 与 `planning-locks/` 都在这里，GUI 与 CLI 共用
 
 ## 项目结构
 
 ```
 taskly/
-├── racket/taskly/      Racket CS 领域核心：db · cli · service · date-parser · validation · backend（RPC 契约）
-├── racket/tests/       核心契约测试（raco test racket/）
-├── backend/            glaze 适配器：typed 路由 · 持久业务 Worker · 薄宿主（tray/hotkey/capture/autostart）· e2e 门禁
-├── apps/desktop/       唯一 web UI（Vite + TS；store/main/database-flow/settings/e2e harness）
-├── packages/core/      生成客户端 rpc.ts + 双传输 bridge（native GLZ1 / HTTP fetch+SSE）
+├── racket/taskly/      Racket CS 核心：planning（模型/规则）· planning-store（唯一 SQL）· planning-session · planning-wire（JSON DTO）
+│                       planning-cli · planning-backup · planning-snapshot-file · planning-lease · planning-manager · planning-startup
+│                       sync-*（#213 同步存储，进行中）· updater · version · date-parser · config · paths
+├── racket/tests/       核心测试（raco test racket/tests）
+├── backend/            glaze 宿主：main（路由/tray/hotkey/提醒定时器）· business-api · planning-candidate（独占 worker）· tests
+├── apps/desktop/       唯一 web UI（Vite + TS；planning 工作区、详情、项目、设置、数据库管理、e2e harness）
+├── packages/core/      生成客户端 rpc.ts + 规划客户端 + 双传输 bridge（native GLZ1 / HTTP fetch+SSE）
 ├── shared/
-│   ├── spec/           五份契约文档（canonical）
-│   ├── i18n/           zh/en 单源
-│   ├── emoji.json      清单图标单源
-│   └── cli-golden/     63 例 golden CLI 套件（cases.json + runner.py + golden/）
-├── scripts/            taskly-cli.sh · sync-i18n.sh · gen-rpc-types.py · gen-web-i18n.py · check-rpc-surface.py · check-release-version.sh · make-update-manifest.sh · update-keys.sh · acceptance/run-suites.rkt
+│   ├── spec/           契约文档（PRODUCT · DATA-FORMAT · CLI · SYNC-REVISIONS · DESIGN-TOKENS · UPDATE）
+│   ├── i18n/           宿主托盘文案 zh/en
+│   └── emoji.json      项目图标单源
+├── scripts/            taskly.sh/.cmd · sync-i18n.sh · gen-rpc-types.py · check-rpc-surface.py · check-release-version.sh · make-update-manifest.sh · update-keys.sh · acceptance/run-suites.rkt
 ├── flatpak/            Linux Flatpak 打包（glaze payload）
 ├── site/               GitHub Pages 站点（taskly.jrtx.site，pages.yml 部署）
 ├── docs/               用户文档（USER-GUIDE 等 .md）
-├── .github/workflows/  ci.yml（contract·frontend·core+golden·三平台适配器·package-smoke）· acceptance.yml（三平台真窗全 suites）· release.yml（三平台打包+签名清单）
+├── .github/workflows/  ci.yml（核心·宿主·前端·三平台包冒烟）· acceptance.yml（三平台真窗全 suites）· release.yml（三平台打包+签名清单）
 ├── VERSION + product.rktd + racket/taskly/version.rkt + package.json  版本同源（发版前必须同值）
 ├── taskly-acceptance.rktd  可执行验收契约（run-suites.rkt 执行）
-├── verify.rkt          真窗冒烟 + §6 全旅程 verdicts
+├── verify-planning-*.rkt    真窗验收脚本
 ├── ARCHITECTURE.md     架构决策记录
 └── CHANGELOG.md        发布说明来源（release 说明自动提取对应版本段）
 ```
 
 ## 常见任务指引
 
-- **改共享行为**（视图过滤、CLI 语义、排程）：改 `racket/taskly/` + 同步 `shared/spec/`，跑 `raco test racket/` + golden；UI 侧只改展示层
-- **加 CLI 子命令**：单点实现于 `racket/taskly/cli.rkt`，补 `CLI-SPEC.md`，`--record` 重录 golden
-- **加 RPC**：`racket/taskly/backend.rkt` 定义 → `gen-rpc-types.py` + `raco glaze schema write` → `backend/main.rkt` 加 1:1 typed 路由 → 门禁绿 → UI 经 `packages/core` 调用
-- **Web UI**：`apps/desktop/src/`（store 快照 + 逐字段 autosave；交互基准见 PRODUCT-SPEC §5/§6，视觉基准 `design/prototype/`）；真窗验收 `racket verify.rkt`
-- **改文案**：改 `shared/i18n/`，跑 `python3 scripts/gen-web-i18n.py` 重生成 `i18n.ts`（`sync-i18n.sh --check` 校验键齐）；改清单图标：改 `shared/emoji.json`
+- **改规划规则**（视图、排程、重复、专注）：改 `racket/taskly/planning.rkt` + `planning-store.rkt` + 同步 `shared/spec/`，跑 `raco test racket/tests`；UI 侧只改展示层
+- **加 CLI 方法**：`planning-wire.rkt` 的 `planning-rpc/json` 加分支 → `planning-cli.rkt` 的 `planning-methods` 加名字 → 补 `CLI-SPEC.md` 与测试
+- **加 RPC**：`backend/main.rkt` 加 typed 路由 → `raco glaze schema write` + `gen-rpc-types.py` → 门禁绿 → UI 经 `packages/core` 调用
+- **Web UI**：`apps/desktop/src/`（planning 工作区 + 详情草稿 Save/Cancel）；真窗验收 `verify-planning-*.rkt`
+- **改文案**：web UI 文案在源码的 `tr('中文','English')`；托盘文案改 `shared/i18n/`（`sync-i18n.sh --check`）；项目图标改 `shared/emoji.json`
 - **发版**：见「快速命令」发布链；Glaze 桌面 pin 跨 ci/acceptance/release 对齐，Apple 原生依赖独立维护；修改依赖后重新执行对应完整验收。
 
 ## 组合定位（Portfolio placement）

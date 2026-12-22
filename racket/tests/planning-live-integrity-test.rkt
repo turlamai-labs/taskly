@@ -1,6 +1,6 @@
 #lang racket/base
 (require db rackunit racket/file
-         "../taskly/db.rkt" "../taskly/planning.rkt"
+         "../taskly/planning-snapshot-file.rkt" "../taskly/planning.rkt"
          "../taskly/planning-store.rkt" "../taskly/planning-session.rkt"
          "../taskly/validation.rkt" "../taskly/errors.rkt")
 (define root (make-temporary-file "taskly-live-integrity-~a" 'directory))
@@ -15,12 +15,13 @@
 (dynamic-wind
  void
  (lambda ()
-   (close-taskly-db (create-taskly-db path))
+   (prepare-empty-v6! path)
    (with-connection
     (lambda (conn)
-      (query-exec conn "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<?) INSERT INTO tasks(id,list_id,text,completed,created_at) SELECT i,1,'Task',0,'2026-01-01' FROM n" count)
-      (query-exec conn "UPDATE tasks SET notes=? WHERE id=1" (make-string note-size #\a))
-      (migrate-planning-candidate! conn)))
+      (define project (candidate-create-project! conn "Tasks"))
+      (query-exec conn "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<?) INSERT INTO tasks(id,list_id,text,completed,created_at) SELECT i,?,'Task',0,'2026-01-01' FROM n" count project)
+      (query-exec conn "INSERT INTO task_plans(task_id,schedule,deadline,recurrence) SELECT id,'anytime',due_date,'none' FROM tasks")
+      (query-exec conn "UPDATE tasks SET notes=? WHERE id=1" (make-string note-size #\a))))
    ;; Neither exchange limit is a live database corruption condition.
    (define s (open-planning-session path))
    (dynamic-wind void
@@ -31,7 +32,7 @@
                  (lambda () (planning-command! s 'export-backup)))
       ;; Oversized export is non-destructive; ordinary mutations still work.
       (check-equal? (string-length (planning-detail-notes (planning-task-detail s 1))) note-size)
-      (planning-command! s 'save-detail 1 "Edited" 1 (legacy-task-plan #f)
+      (planning-command! s 'save-detail 1 "Edited" 1 (deadline-plan #f)
                          #f 0 '() '() #f #f)
       (check-false (planning-detail-notes (planning-task-detail s 1)))
       (check-exn (fails-with #rx"invalid tasks rows")

@@ -1,6 +1,6 @@
 #lang racket/base
 (require db rackunit racket/file json
-         "../taskly/db.rkt" "../taskly/planning.rkt"
+         "../taskly/planning-snapshot-file.rkt" "../taskly/planning.rkt"
          "../taskly/planning-store.rkt" "../taskly/errors.rkt")
 (define root (make-temporary-file "taskly-planning-completion-~a" 'directory))
 (define path (build-path root "candidate.db"))
@@ -8,15 +8,17 @@
 (dynamic-wind
  void
  (lambda ()
-   (close-taskly-db (create-taskly-db path))
+   (prepare-empty-v6! path)
    (define conn (sqlite3-connect #:database path #:mode 'read/write))
    (dynamic-wind
     void
     (lambda ()
+      (define project (candidate-create-project! conn "Tasks"))
       (for ([id '(1 2 3 4 5)])
-        (query-exec conn "INSERT INTO tasks(id,list_id,text,due_date,due_time,completed,created_at,subtasks) VALUES(?,1,'task','2026-12-03','09:00',0,'2026-01-01',?)"
-                    id "[{\"text\":\"check\",\"done\":true}]"))
-      (migrate-planning-candidate! conn)
+        (query-exec conn "INSERT INTO tasks(id,list_id,text,due_date,due_time,completed,created_at,subtasks) VALUES(?,?, 'task','2026-12-03','09:00',0,'2026-01-01',?)"
+                    id project "[{\"text\":\"check\",\"done\":true}]"))
+      (query-exec conn "INSERT INTO task_plans(task_id,schedule,deadline,recurrence) SELECT id,'anytime',due_date,'none' FROM tasks")
+
       (candidate-set-plan! conn 1 (task-plan 'dated day day 'weekly #f))
       (candidate-set-plan! conn 5 (task-plan 'inbox #f #f 'none #f))
       (for ([id '(1 2 3)]) (check-eq? (candidate-toggle-focus! conn day id) 'added))

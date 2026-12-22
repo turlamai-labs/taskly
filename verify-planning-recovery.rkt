@@ -4,7 +4,6 @@
          racket/runtime-path
          "backend/main.rkt"
          "backend/business-api.rkt"
-         "backend/tests/offline-v5-fixture.rkt"
          "racket/taskly/paths.rkt"
          "racket/taskly/planning-selection-file.rkt")
 
@@ -16,17 +15,13 @@
 (define fresh (build-path root "fresh.sqlite"))
 (define backup (build-path root "backup.sqlite"))
 (define recovered (build-path root "recovered.sqlite"))
-(define legacy (build-path root "offline-v5.sqlite"))
-(define upgraded (build-path root "upgraded.sqlite"))
-(create-offline-v5! legacy)
-(define legacy-before (file->bytes legacy))
 (call-with-output-file metadata (lambda (out) (display "malformed selection" out)))
 (define invalid-before (file->bytes metadata))
 (putenv "TASKLY_E2E" "1")
 (putenv "TASKLY_PLANNING_CANDIDATE" "")
 (putenv "TASKLY_PLANNING_SELECTION" (path->string metadata))
 (putenv "TASKLY_PLANNING_LEASE_ROOT" (path->string (build-path root "locks")))
-(start-engine! #:database-owner 'planning)
+(start-engine!)
 
 (define (post-json base path body)
   (define in (post-pure-port (string->url (string-append base path))
@@ -145,15 +140,10 @@
        (signal url "recovery-restore")
        (wait-report url "recovery-restore-done")
        (verify-v6 recovered)
-       (stage url "stage_pick_pair" legacy upgraded)
-       (signal url "recovery-upgrade")
-       (wait-report url "recovery-upgrade-done")
-       (verify-v6 upgraded)
        (wait-report url "recovery-switch-ready")
        (checkpoint "copies prepared without switching")
        (binding url 1)
        (ensure (equal? selection-before (file->bytes metadata)) "Copy changed selection")
-       (ensure (equal? legacy-before (file->bytes legacy)) "Upgrade changed V5 source")
        (ensure (equal? backup-before (file->bytes backup)) "Recovery changed backup")
        (stage url "stage_pick" recovered)
        (signal url "recovery-select-restored")
@@ -164,7 +154,6 @@
        (define stale (planning url "quick-capture"
                               (hasheq 'generation 1 'payload (hasheq 'text "Stale write"))))
        (ensure (and (hash? stale) (hash-has-key? stale 'error)) "Stale write was not refused")
-       (ensure (not (file-exists? (default-database-path))) "Unexpected legacy database")
        (capture-evidence wv "taskly-recovery-restored.png")
        (set! passed? #t))
      (checkpoint "close main window")

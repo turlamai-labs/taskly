@@ -9,7 +9,7 @@
 ;; Host-side install arms (macOS zip swap, Windows cmd/MSI handoff) are
 ;; exercised by the release pipeline on every tag; the backend-owned arm —
 ;; the Linux AppImage swap — runs here for real. The invariant under
-;; everything: ~/.taskly/tasks.db stays byte-identical and the seeded task
+;; everything: ~/.taskly/the planning database stays byte-identical and the seeded task
 ;; survives.
 
 (require (only-in file/sha1 hex-string->bytes)
@@ -39,10 +39,11 @@
          (submod (lib "glaze/managed-update/managed-updater.rkt") test-support)
          racket/path
          racket/string
+         db
          net/url
          "../taskly/config.rkt"
-         "../taskly/db.rkt"
-         "../taskly/model.rkt"
+         "../taskly/planning-snapshot-file.rkt"
+         "../taskly/planning.rkt" "../taskly/planning-store.rkt"
          "../taskly/paths.rkt"
          "../taskly/updater.rkt")
 
@@ -198,30 +199,33 @@
                    ;; rivet #271: component #f = the plain whole-app artifact.
                    #f))
 
-;; A user profile with a real database (the seeded default list plus one
-;; task) — the thing an update must never touch.
+;; A user profile with a real planning database (one task) — the thing an
+;; update must never touch.
+(define (profile-database home)
+  (build-path home ".taskly" "planning.sqlite"))
+
 (define (seeded-home)
   (define home (make-temporary-file "taskly-release-home-~a" 'directory))
-  (define db (open-taskly-db (build-path home ".taskly" "tasks.db")))
-  (define default-list (car (db-lists db)))
-  (db-add-task! db (task-item 0 (todo-list-id default-list)
-                              "OTA survival probe" #f #f #f
-                              "2026-10-23T00:00:00" #f #f
-                              0 (list) (list) #f))
-  (close-taskly-db db)
+  (make-directory* (build-path home ".taskly"))
+  (define path (profile-database home))
+  (prepare-empty-v6! path)
+  (define conn (sqlite3-connect #:database path #:mode 'read/write))
+  (dynamic-wind void
+                (lambda () (candidate-create-task! conn "OTA survival probe" (task-plan 'inbox #f #f 'none #f)))
+                (lambda () (disconnect conn)))
   home)
-
 (define (database-sha home)
-  (sha256-file/hex (build-path home ".taskly" "tasks.db")))
+  (sha256-file/hex (profile-database home)))
 
 (define (task-survives? home)
-  (define db (open-taskly-db (build-path home ".taskly" "tasks.db")))
+  (define conn (sqlite3-connect #:database (profile-database home) #:mode 'read-only))
   (define survived?
-    (ormap (lambda (t) (equal? (task-item-text t) "OTA survival probe"))
-           (db-tasks db)))
-  (close-taskly-db db)
+    (dynamic-wind void
+                  (lambda ()
+                    (ormap (lambda (row) (equal? (vector-ref row 0) "OTA survival probe"))
+                           (query-rows conn "SELECT text FROM tasks")))
+                  (lambda () (disconnect conn))))
   survived?)
-
 (test-case "a plain-http feed can never yield a candidate"
   ;; fetch-update-manifest is HTTPS-only by contract; the managed check
   ;; surfaces that gate as the error phase with no offer.
@@ -324,7 +328,7 @@
      (file-exists? (path-add-extension downloaded #".partial"))
      "the .partial must be renamed away, not left behind")
     (check-equal? (database-sha home) db-sha
-                  "the update flow must not touch tasks.db")
+                  "the update flow must not touch the planning database")
     (check-true (task-survives? home) "the seeded task must survive")
     (reset-update-state!))
   (kill-thread server-thread)

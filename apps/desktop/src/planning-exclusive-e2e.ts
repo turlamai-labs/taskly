@@ -20,14 +20,14 @@ async function reports(){
 async function enabled(){
   try{
     const gate=await apiPost<{enabled:boolean}>('api/host/e2e',{});
-    return gate.enabled===true&&await planningStartup.owner()==='planning';
+    return gate.enabled===true;
   }catch{return false;}
 }
 const idle=()=>!document.querySelector('.planning-shell[aria-busy="true"]');
 const row=(id:number)=>document.querySelector<HTMLElement>('[data-task-id="'+id+'"]');
 const fixture='Exclusive editor fixture';
 const external='Exclusive external mutation';
-const captured='Exclusive popup capture';
+const captured='Exclusive external capture';
 
 export async function runExclusiveWorkspaceE2E(day:string,api:PlanningCandidateClient){
   if(!await enabled())return;
@@ -58,42 +58,28 @@ export async function runExclusiveWorkspaceE2E(day:string,api:PlanningCandidateC
     await report(stage,true,'editor open; unsaved draft');
     stage='draft-preserved';
     let captureId=0;
+    // A second writer commits through the core while the editor is open;
+    // the resulting `changed` must not rerender the unsaved draft.
+    await api.quickCapture(captured);
     await until(async()=>{
       captureId=(await api.snapshot(day,'inbox')).tasks.find(t=>t.title===captured)?.id??0;
       return captureId>0;
-    },'popup task persisted');
-    // Wait for the verifier to observe the closed popup. Its close also
-    // emits changed; the open editor must still prevent a rerender.
-    await until(async()=>(await reports()).some(r=>r.id==='exclusive-popup-closed'&&r.ok),'popup closed');
+    },'external capture persisted');
     assert(get<HTMLDialogElement>('#detail').open,'editor disappeared');
     assert(get<HTMLInputElement>('#detail [name=title]').value==='Unsaved exclusive draft','draft overwritten');
     assert(!row(captureId),'workspace refreshed while editor was open');
-    await report(stage,true,'draft preserved while popup committed');
+    await report(stage,true,'draft preserved while another writer committed');
     stage='cancel-refresh';
     get<HTMLButtonElement>('#planningCancel').click();
     await until(()=>idle()&&!get<HTMLDialogElement>('#detail').open&&!!row(captureId),'deferred refresh after Cancel');
     assert((await api.detail(id)).title===fixture,'cancel persisted draft');
     const snap=await api.snapshot(day,'inbox');
-    assert(snap.tasks.filter(t=>t.title===captured).length===1,'duplicate or missing popup task');
-    await report(stage,true,'one capture, cancel preserved original, Inbox refreshed');
-    await report('done',true,'exclusive cross-window journey complete');
+    assert(snap.tasks.filter(t=>t.title===captured).length===1,'duplicate or missing external task');
+    await report(stage,true,'one external capture, cancel preserved original, Inbox refreshed');
+    await report('done',true,'exclusive external-writer journey complete');
   }catch(error){
     const msg=error instanceof Error?error.message:String(error);
     await report(stage,false,msg);
     await report('done',false,msg);
-  }
-}
-
-export async function runExclusiveCaptureE2E(input:HTMLInputElement){
-  if(!await enabled())return;
-  try{
-    assert(!input.disabled,'capture is disabled despite active binding');
-    await report('popup-ready',true,'real popup bound to V6');
-    await until(async()=>(await reports()).some(r=>r.id==='exclusive-popup-submit'&&r.ok),'verifier submit signal');
-    input.value=captured;
-    input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
-    input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
-  }catch(error){
-    await report('popup-ready',false,error instanceof Error?error.message:String(error));
   }
 }

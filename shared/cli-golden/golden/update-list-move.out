@@ -1,8 +1,0 @@
-{
-  "id": 2,
-  "listId": 2,
-  "listName": "Personal",
-  "text": "\u5199\u5468\u62a5",
-  "completed": false,
-  "createdAt": "{{now}}"
-}

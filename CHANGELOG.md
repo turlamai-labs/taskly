@@ -7,7 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- The 0.1.x–0.2.x list engine, its command line (`list`, `add`, `done`,
+  …), the capture popup, the V5 upgrade copy, the version 1 backup import
+  and the golden CLI suite (#228). Databases and backups written before
+  0.3.0 cannot be opened; create a new database.
 ### Changed
+- The command line is `racket racket/taskly/planning-cli.rkt` with the
+  planning methods (`init`, `recover`, `export`, `snapshot`, `create`,
+  `save`, `complete`, …). Output is one JSON value; errors are
+  `{"ok":false,"error":…,"exitCode":N}` on stderr. Without `--db` it uses
+  the database the desktop app selected.
+- Specs and guides describe only the current product: CLI-SPEC.md,
+  DATA-FORMAT.md, PRODUCT-SPEC.md §13, ARCHITECTURE.md, AGENTS.md,
+  READMEs and user guides.
 - Experimental sync store (#213): projects now carry a stable identity
   as a second entity kind. Revisions have `kind` and `entity` instead of
   `task`; tasks reference their project by that identity, project

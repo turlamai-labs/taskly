@@ -1,8 +1,8 @@
 # Task revision reconciliation — internal implementation slice
 
-Status: experimental host-neutral core for #213, not an external or
-persistent wire-format commitment. Current V6 runtime and data schema remain
-unchanged. Both Directory and Server will use this logical behavior.
+Status: host-neutral core for #213 under development, not yet an external or
+persistent wire-format commitment. The desktop runtime and data schema do
+not use it yet. Both Directory and Server will use this logical behavior.
 
 The first reducer accepts a finite set of immutable JSON entity
 revisions from one workspace. An entity is a task or a project; each
@@ -11,7 +11,7 @@ entity, operation, device, parents and value. IDs are 32 lowercase
 hexadecimal characters; parents are a sorted unique list of operation
 IDs that must belong to the same kind and entity. A null value is a
 retained deletion tombstone; an object is a complete logical entity
-revision. The V6 adapter allocates persistent identities and validates
+revision. The adapter allocates persistent identities and validates
 full business records before application. No public import path accepts
 this payload today.
 
@@ -31,7 +31,7 @@ arrival order or retries; pending is not synchronized success. This
 whole-set reducer is the first executable model, not a scalable durable
 log: transactional outbox, history compaction, identity migration, domain
 validation, authentication/encryption, directory publication, transport and
-actual V6 application remain separate implementation work. Do not enable
+actual application remain separate implementation work. Do not enable
 sync or claim provider support based on this test alone.
 
 ## Private durable journal
@@ -39,7 +39,7 @@ sync or claim provider support based on this test alone.
 A separate, explicitly created local SQLite journal (application ID
 1414744650, schema version 1) stores a fixed workspace/device identity,
 immutable revisions keyed by operation ID, and a retryable outbox. It is
-not the V6 task database and is never a cloud-synchronized file. Creation
+not the task database and is never a cloud-synchronized file. Creation
 publishes a new file without replacement; opening requires the expected
 workspace/device and format. The host must allocate a private local path
 and own its lifetime. Each journal operation serializes on its handle and
@@ -51,8 +51,7 @@ exact echoes remain idempotent. Acknowledgement removes only known local
 outbox entries, never revision history; retries do not recreate acknowledged
 entries. Reopen validates integrity, identity and history. Outbox reads do
 not acknowledge: the future transport must do so only after its durable
-publication contract succeeds. No compaction, restore/rejoin, actual V6
-mutation transaction, transport, encryption or cross-process coordination
+publication contract succeeds. No compaction, restore/rejoin, actual mutation transaction, transport, encryption or cross-process coordination
 is supplied by this slice. The whole-set reconciliation is intentionally
 a correctness baseline, not a performance claim.
 
@@ -84,17 +83,15 @@ and provider qualification; no claim that arbitrary concurrent
 filesystem mutations are a security boundary. The host must select a
 trusted directory, enforce platform permissions and own its lifetime.
 No encryption, authenticated authorship, hostile filesystem protection,
-background refresh, actual V6 mutation integration or remote receipt
+background refresh, actual mutation integration or remote receipt
 status is implemented. This is a real filesystem exchange baseline,
 not yet user-facing synchronization.
 
-## Experimental task mutation capture
+## Task mutation capture
 
-The first business integration uses a fresh, private experimental SQLite
-file with application ID 1414744651 and version 7. Ordinary V5/V6 open
-paths reject it; this is not a supported V7 release or migration. A
-trusted scoped adapter reuses the actual V6 domain functions on this
-connection only. The task tables, stable random 128-bit task/operation
+The business integration uses a separate SQLite file with application ID
+1414744651 and version 7. Ordinary open paths reject it. A trusted scoped
+adapter reuses the domain functions on this connection only. The task tables, stable random 128-bit task/operation
 IDs, local-to-global mapping and common revision/outbox tables live in
 the same file and commit in the same transaction. A failed outbox
 insert rolls back the business write, revision and identity changes.
@@ -107,7 +104,7 @@ the prior head; exact no-op edits/completion do not emit another revision.
 Refuse stale/out-of-band local edits. This intentionally excludes
 project identities, recurrence/successor generation, restore, undo,
 ordering/focus, remote application and directory publication from this
-store. It has no registered host/API, no current V6 schema changes and
+store. It has no registered host/API, no schema changes and
 no exposed user migration. Tests use real domain commands and an injected
 SQLite outbox failure to check transaction rollback across reopen.
 Further work must implement actual remote application, complete domain
@@ -151,7 +148,7 @@ The trusted experimental command 'save takes local ID and the existing
 editable detail shape (project, title, notes, priority, tags, subtasks,
 url, dueTime, plan); project must be null and recurrence none. Local
 save and remote projection use the same argument conversion and
-existing V6 domain save/validation functions. Canonical strings, ordered
+existing domain save/validation functions. Canonical strings, ordered
 tags and ordered text/done subtask pairs, nullable notes/URL, priorities
 0–3, and a valid HH:mm reminder only with a deadline are supported.
 No extra fields, local IDs, completion/creation metadata in drafts,

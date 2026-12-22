@@ -11,7 +11,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 CANONICAL = "https://github.com/turlamai/taskly"
-LEGACY = "https://github.com/turinglambdaai/taskly"
+OLD_OWNER = "https://github.com/turinglambdaai/taskly"
 
 REQUIRED = {
     "scripts/make-update-manifest.sh":
@@ -28,13 +28,13 @@ for relative, expected in REQUIRED.items():
     text = (ROOT / relative).read_text(encoding="utf-8")
     if expected not in text:
         errors.append(f"{relative}: expected canonical release URL not found")
-    if LEGACY in text:
-        errors.append(f"{relative}: legacy owner URL found")
+    if OLD_OWNER in text:
+        errors.append(f"{relative}: old owner URL found")
 
-# Repo-wide legacy-owner scan: menu links and release URLs have drifted to
+# Repo-wide old-owner scan: menu links and release URLs have drifted to
 # the old name in files outside REQUIRED before (Windows/Linux/macOS hosts).
 # Scan every git-tracked text file so no new occurrence can slip through;
-# this script is excluded because it must name the legacy owner to match it.
+# this script is excluded because it must name the old owner to match it.
 tracked = subprocess.run(
     ["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True
 ).stdout.split(b"\0")
@@ -51,8 +51,8 @@ for raw in tracked:
         text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError:
         continue
-    if LEGACY in text:
-        errors.append(f"{relative}: legacy owner URL found (repo-wide scan)")
+    if OLD_OWNER in text:
+        errors.append(f"{relative}: old owner URL found (repo-wide scan)")
 
 if errors:
     for error in errors:

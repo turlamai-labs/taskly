@@ -160,7 +160,7 @@
                     <div class="kit-card" style="grid-column: span 2;">
                         <span class="kit-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><path d="M12 15V3"/></svg></span>
                         <h3 data-i18n="f4.title">备份与安全迁移</h3>
-                        <p data-i18n="f4.body">“数据库”按钮可导出完整备份、从备份恢复为新文件、把旧版数据库升级为新副本，原文件都会保留。多台设备同时编辑同一个数据库文件不受支持。</p>
+                        <p data-i18n="f4.body">“数据库”按钮可导出完整备份、从备份恢复为新文件，原文件都会保留。多台设备同时编辑同一个数据库文件不受支持。</p>
                         <p style="margin-top: 14px;"><span class="kit-badge" data-i18n="f4.tag">保留你的副本。</span></p>
                     </div>
                 </div>
@@ -246,9 +246,10 @@
                 <span class="kit-kicker" data-i18n="cli.kicker">自动化</span>
                 <h2 class="kit-h2" data-i18n="cli.title">会输出 JSON 的命令行</h2>
                 <p class="kit-lead" data-i18n="cli.body">Taskly 的每一项操作都有稳定的 JSON 命令行——脚本化、管道传递、交给 AI 代理。稳定的退出码、结构化输出，毫无意外。</p>
-                <pre style="margin-top: 30px;"><span class="kit-text-3"># add a task, get JSON back
-</span><span class="kit-accent-word">$</span> taskly add <span style="color: var(--kit-accent-strong);">"Ship landing-page @friday 5pm"</span> <span class="kit-text-2">--list</span> "Work" <span class="kit-text-2">--json</span>
-<span class="kit-accent-word">$</span> taskly list <span class="kit-text-2">--status</span> incomplete <span class="kit-text-2">--json</span> <span class="kit-text-2">|</span> jq '.[] | .text'</pre>
+                <pre style="margin-top: 30px;"><span class="kit-text-3"># create a task, get its JSON back
+</span><span class="kit-accent-word">$</span> taskly create '{"title":"Ship landing page","project":null,"plan":{"schedule":"dated","start":"2026-12-24","deadline":null,"recurrence":"none","anchor":null}}'
+<span class="kit-text-3"># read Today as one JSON value
+</span><span class="kit-accent-word">$</span> taskly snapshot '{"day":"2026-12-22","view":"today","project":null}'
                 <p class="kit-text-2" style="margin-top: 18px; max-width: 62ch;"><span data-i18n="cli.avail-a">桌面安装包目前不包含独立的</span> <code>taskly</code> <span data-i18n="cli.avail-b">CLI。以上示例需要</span><a href="https://github.com/turlamai/taskly/blob/main/README.zh-CN.md" data-i18n="cli.avail-link">从源码运行 CLI</a><span data-i18n="cli.avail-c">。</span></p>
                 <div class="kit-grid kit-grid--3" style="margin-top: 34px;">
                     <div class="kit-card">
@@ -346,7 +347,7 @@
     "f2.title": "隐私优先",
     "f3.body": "在 macOS、Windows 和 Linux 上使用同一套界面与交互。",
     "f3.title": "真正的跨平台",
-    "f4.body": "“数据库”按钮可导出完整备份、从备份恢复为新文件、把旧版数据库升级为新副本，原文件都会保留。多台设备同时编辑同一个数据库文件不受支持。",
+    "f4.body": "“数据库”按钮可导出完整备份、从备份恢复为新文件，原文件都会保留。多台设备同时编辑同一个数据库文件不受支持。",
     "f4.tag": "保留你的副本。",
     "f4.title": "备份与安全迁移",
     "cli.avail-a": "桌面安装包目前不包含独立的",

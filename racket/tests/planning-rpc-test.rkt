@@ -1,6 +1,6 @@
 #lang racket/base
 (require db json rackunit racket/file
-         "../taskly/db.rkt" "../taskly/planning.rkt" "../taskly/planning-store.rkt"
+         "../taskly/planning-snapshot-file.rkt" "../taskly/planning.rkt" "../taskly/planning-store.rkt"
          "../taskly/planning-session.rkt" "../taskly/planning-wire.rkt" "../taskly/errors.rkt")
 (define root (make-temporary-file "taskly-rpc-~a" 'directory))
 (define path (build-path root "candidate.db"))
@@ -13,9 +13,9 @@
   (rpc s "snapshot" (hasheq 'day day 'view view 'project 'null)))
 (dynamic-wind void
  (lambda ()
-   (close-taskly-db (create-taskly-db path))
+   (prepare-empty-v6! path)
    (define conn (sqlite3-connect #:database path #:mode 'read/write))
-   (dynamic-wind void (lambda () (migrate-planning-candidate! conn)) (lambda () (disconnect conn)))
+   (dynamic-wind void void (lambda () (disconnect conn)))
    (define s (open-planning-session path))
    (define id #f)
    (dynamic-wind void

@@ -1,42 +1,35 @@
 #lang racket/base
 (require db rackunit racket/file
-         "../taskly/db.rkt" "../taskly/planning.rkt"
+         "../taskly/planning-snapshot-file.rkt" "../taskly/planning.rkt"
          "../taskly/planning-store.rkt" "../taskly/errors.rkt")
-(define root (make-temporary-file "taskly-planning-candidate-~a" 'directory))
-(define path (build-path root "candidate.db"))
+(define root (make-temporary-file "taskly-planning-store-~a" 'directory))
+(define path (build-path root "planning.db"))
 (define (with-connection proc)
   (define conn (sqlite3-connect #:database path #:mode 'read/write))
   (dynamic-wind void (lambda () (proc conn)) (lambda () (disconnect conn))))
 (dynamic-wind
  void
  (lambda ()
-   (close-taskly-db (create-taskly-db path))
+   (prepare-empty-v6! path)
    (with-connection
     (lambda (conn)
-      (query-exec conn "INSERT INTO tasks(id,list_id,text,due_date,due_time,completed,created_at,notes) VALUES(42,1,'legacy','2026-12-03','09:00',1,'2026-01-01','keep')")
-      (query-exec conn "INSERT INTO tasks(id,list_id,text,due_date,completed,created_at) VALUES(43,1,'bad','2026-02-30',0,'2026-01-01')")
-      (check-exn exn:fail:taskly? (lambda () (migrate-planning-candidate! conn)))
-      (check-equal? (query-value conn "PRAGMA user_version") 5)
-      (check-equal? (query-value conn "SELECT count(*) FROM sqlite_master WHERE name='task_plans'") 0)
-      (query-exec conn "DELETE FROM tasks WHERE id=43")
-      (define old-row (query-row conn "SELECT * FROM tasks WHERE id=42"))
-      (migrate-planning-candidate! conn)
       (check-equal? (query-value conn "PRAGMA user_version") 6)
-      (check-equal? (query-row conn "SELECT * FROM tasks WHERE id=42") old-row)
-      (check-equal? (candidate-plan conn 42) (legacy-task-plan "2026-12-03"))
-      (check-true (sql-null? (query-value conn "SELECT completed_on FROM task_plans WHERE task_id=42")))
-      (migrate-planning-candidate! conn)
-      (check-equal? (query-value conn "SELECT count(*) FROM task_plans") 1)
-      (check-exn exn:fail:taskly? (lambda () (candidate-set-plan! conn 42 (task-plan 'dated "2026-12-04" "2026-12-03" 'none #f))))
-      (check-equal? (candidate-plan conn 42) (legacy-task-plan "2026-12-03"))
+      ;; Schema creation refuses a database that is not empty.
+      (check-exn exn:fail:taskly? (lambda () (create-planning-schema! conn)))
+      (define project (candidate-create-project! conn "Release"))
+      (define id (candidate-create-task! conn "Projects" (task-plan 'anytime #f "2026-12-03" 'none #f)
+                                         #:project project #:due-time "09:00"))
+      (check-equal? (candidate-plan conn id) (task-plan 'anytime #f "2026-12-03" 'none #f))
+      (check-true (sql-null? (query-value conn "SELECT completed_on FROM task_plans WHERE task_id=?" id)))
+      ;; An end before the start is refused and changes nothing.
+      (check-exn exn:fail:taskly?
+                 (lambda () (candidate-set-plan! conn id (task-plan 'dated "2026-12-04" "2026-12-03" 'none #f))))
+      (check-equal? (candidate-plan conn id) (task-plan 'anytime #f "2026-12-03" 'none #f))
       (define next (task-plan 'dated "2026-12-01" "2026-12-05" 'weekly #f))
-      (check-equal? (candidate-set-plan! conn 42 next) next)
-      (check-equal? (query-value conn "SELECT due_date FROM tasks WHERE id=42") "2026-12-05")
-      (check-equal? (query-value conn "SELECT due_time FROM tasks WHERE id=42") "09:00")))
-   (check-exn exn:fail:taskly? (lambda () (open-taskly-db path)))
-   (with-connection (lambda (conn)
-     (check-equal? (query-value conn "PRAGMA user_version") 6)
-     (check-equal? (candidate-plan conn 42) (task-plan 'dated "2026-12-01" "2026-12-05" 'weekly #f))
-     (candidate-set-plan! conn 42 (task-plan 'someday #f #f 'none #f))
-     (check-true (sql-null? (query-value conn "SELECT due_time FROM tasks WHERE id=42"))))))
+      (check-equal? (candidate-set-plan! conn id next) next)
+      (check-equal? (query-value conn "SELECT due_date FROM tasks WHERE id=?" id) "2026-12-05")
+      (check-equal? (query-value conn "SELECT due_time FROM tasks WHERE id=?" id) "09:00")
+      ;; Clearing the deadline also clears the projected reminder time.
+      (candidate-set-plan! conn id (task-plan 'someday #f #f 'none #f))
+      (check-true (sql-null? (query-value conn "SELECT due_time FROM tasks WHERE id=?" id))))))
  (lambda () (delete-directory/files root)))
