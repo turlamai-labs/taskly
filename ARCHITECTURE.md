@@ -8,16 +8,16 @@
 
 ## Owner decision — 2026-12-03 (#168)
 
-Apple native delivery uses Rivet + SwiftUI for iOS/iPadOS, then macOS after device qualification and parity. Existing Glaze macOS remains the released line until that gate; Windows and Linux retain Glaze. Both presentation lines consume the same Racket domain functions, DTOs and SQLite format. No cross-framework dependency in either host. Mobile imports `business-backend.rkt` without the desktop updater; the desktop composition `backend.rkt` preserves its existing exports. App Store builds must not include desktop executable-download/update machinery. Rivet mobile is experimental: simulator RPC evidence exists; Taskly database round trips, physical device signing, offline operation, launch latency and App Store qualification remain open. Do not advertise mobile support yet.
+Apple native delivery uses Rivet + SwiftUI for iOS/iPadOS, then macOS after device qualification and parity. Existing Glaze macOS remains the released line until that gate; Windows and Linux retain Glaze. Both presentation lines consume the same Racket domain functions, DTOs and SQLite format. No cross-framework dependency in either host. Mobile imports the planning core (`planning-session.rkt`, `planning-wire.rkt`) without the desktop updater. App Store builds must not include desktop executable-download/update machinery. Rivet mobile is experimental: simulator RPC evidence exists; Taskly database round trips, physical device signing, offline operation, launch latency and App Store qualification remain open. Do not advertise mobile support yet.
 
-Product evolution precedes large UI porting: specify Inbox, start versus deadline, deferred/Someday tasks and recurring tasks before any schema change; preserve old database/backup/CLI semantics with migration tests. Share SwiftUI components among Apple platforms, adapt navigation to size class, retain separate Glaze presentation for non-Apple desktops. No raw active WAL file synchronization; coordinated launch does not imply realtime sync.
+Product evolution precedes large UI porting: specify Inbox, start versus deadline, deferred/Someday tasks and recurring tasks before any schema change; keep the data and CLI contracts in `shared/spec/` in step with the code. Share SwiftUI components among Apple platforms, adapt navigation to size class, retain separate Glaze presentation for non-Apple desktops. No raw active WAL file synchronization; coordinated launch does not imply realtime sync.
 
 ## Owner decision — 2026-12-13: Directory and Server (#213)
 
 This is the approved **target architecture**, not a shipped synchronization
-or deployment feature. Finish the current V6 desktop acceptance/cutover
-(#169, #167) without adding new schema or release scope. The existing
-local-file behavior remains until a tested migration to Directory mode.
+or deployment feature. Finish the current desktop release without adding
+new schema or release scope. The existing local-file behavior remains
+until a tested migration to Directory mode.
 
 Only two user-facing storage modes:
 
@@ -62,7 +62,7 @@ The current desktop HTTP development adapter is **not** this server.
 No mandatory account, Docker, official cloud, proprietary provider,
 network penetration service, microservices or additional database engine.
 
-Implementation order: V6 acceptance, logical protocol and simulated
+Implementation order: current release, logical protocol and simulated
 replicas, Directory adapter, secure headless Server + Web + Docker,
 then native/mobile/PWA and remote CLI/Agent qualification. No separate
 mandatory startup page (#161); extend the existing main-canvas data
@@ -84,13 +84,13 @@ The product rule is:
 Racket owns behavior that must be identical everywhere. The web UI owns
 presentation; the glaze adapter owns the small set of OS capabilities a
 browser page cannot reach (native pickers, tray, global hotkey, autostart,
-quick-capture window).
+notifications). The command line calls the same Racket core directly.
 
 ## Ownership boundary
 
 | Concern | Owner |
 |---|---|
-| SQLite schema/migrations, queries | Racket core |
+| SQLite schema, queries, backups, snapshots | Racket core |
 | config and DB path resolution | Racket core |
 | validation, date parsing, filtering | Racket core |
 | reminder eligibility, startup summary, session de-duplication and handoff state | Racket core |
@@ -100,7 +100,7 @@ quick-capture window).
 | Racket CS embedding/lifecycle, typed routes, GLZ1 transport | glaze adapter (`backend/`) |
 | view composition, drafts, autosave, undo staging | web UI (`apps/desktop/`) |
 | IME, keyboard, accessibility | web platform (single host, all OSes) |
-| file dialogs, tray, global hotkey, autostart, capture window | glaze thin host (`backend/`) |
+| file dialogs, tray, global hotkey, autostart, reminder timer | glaze thin host (`backend/`) |
 | signing/package/update integration | glaze build + release tooling (compatible schema-1 feed) |
 
 ## Target data flow
@@ -124,7 +124,7 @@ glaze typed route (backend/main.rkt, 1:1 glaze-schema.json)
 Persistent business worker → native Racket Taskly service
     │
     ├── validation / date / commands
-    ├── SQLite v5 repository
+    ├── planning store (SQLite, user_version 6)
     └── state + domain events (`changed` publish)
     │
     ▼
@@ -149,9 +149,9 @@ verifier exercise it.
 The packaged binary embeds Racket CS through `raco exe`/glaze build: the
 engine backend is a **static** require of the adapter so the distribution
 contains every module (a runtime `dynamic-require` cannot resolve source
-paths inside a packaged tree). The thin host adds tray, global quick-add
-hotkey, a second `#capture` window that never opens the database, OS
-autostart (installed-build guarded) and close-to-tray.
+paths inside a packaged tree). The thin host adds tray, a global hotkey
+that brings the main window forward, OS autostart (installed-build
+guarded), the reminder timer and close-to-tray.
 
 Historical note: the pre-rewrite Windows section diagrammed a reversible
 C#/WinUI backend boundary (`ITasklyBackend`, `UseRivetBackend=true`); that
@@ -165,57 +165,49 @@ Taskly process on every platform.
 taskly/
 ├── racket/
 │   ├── taskly/
-│   │   ├── model.rkt
-│   │   ├── errors.rkt
-│   │   ├── clock.rkt
-│   │   ├── paths.rkt
-│   │   ├── config.rkt
-│   │   ├── validation.rkt
-│   │   ├── date-parser.rkt
-│   │   ├── reminder.rkt     # reminder decisions + delivery acknowledgement state
-│   │   ├── db.rkt
-│   │   ├── service.rkt
-│   │   ├── dto.rkt
-│   │   ├── business-backend.rkt # Shared host-neutral business functions
-│   │   ├── backend.rkt      # Desktop composition, signed updater
-│   │   ├── cli.rkt          # agent CLI (taskly list|add|…)
-│   │   ├── updater.rkt      # update feed client (shared/spec/UPDATE.md)
+│   │   ├── planning.rkt          # task plan model, schedule rules, recurrence, focus
+│   │   ├── planning-store.rkt    # the only module that issues SQL
+│   │   ├── planning-session.rkt  # one bound database: commands, undo, reminders
+│   │   ├── planning-wire.rkt     # JSON DTOs and the transport-neutral RPC handler
+│   │   ├── planning-cli.rkt      # command line (runnable module)
+│   │   ├── planning-backup.rkt   # backup JSON v2 export/import
+│   │   ├── planning-snapshot-file.rkt  # VACUUM INTO snapshots, new-database and recovery
+│   │   ├── planning-lease.rkt    # exclusive local lease per database
+│   │   ├── planning-manager.rkt  # startup discovery, activate, recover
+│   │   ├── planning-startup.rkt  # first-run / selection states
+│   │   ├── planning-selection-file.rkt  # ~/.taskly/planning-selection.json
+│   │   ├── sync-*.rkt            # revision/outbox store for #213 (in progress)
+│   │   ├── model.rkt errors.rkt clock.rkt paths.rkt config.rkt validation.rkt
+│   │   ├── date-parser.rkt       # @time / +N expressions for quick add
+│   │   ├── reminder.rkt          # reminder decisions and acknowledgement state
+│   │   ├── updater.rkt           # update feed client (shared/spec/UPDATE.md)
 │   │   └── version.rkt
-│   └── tests/
-│       ├── core-test.rkt
-│       ├── backend-test.rkt
-│       ├── business-contract-test.rkt
-│       ├── dto-test.rkt
-│       ├── updater-test.rkt
-│       └── cli-update-test.rkt
-├── backend/           # glaze adapter: typed routes, persistent business worker, thin host, e2e gate
-│   └── tests/         # adapter contract test (headless, every platform)
+│   └── tests/                    # raco test racket/tests
+├── backend/           # glaze host: typed routes, exclusive planning worker, tray/hotkey/reminder timer, e2e gate
+│   └── tests/         # host tests (headless, every platform)
 ├── apps/desktop/      # the single web UI (Vite + TS) + in-page acceptance harness
-├── packages/core/     # generated rpc.ts + dual-transport bridge
-├── shared/            # spec contracts, i18n, emoji, cli-golden
-├── scripts/           # codegen, surface gates, release tooling, acceptance runner
+├── packages/core/     # generated rpc.ts + planning client + dual-transport bridge
+├── shared/            # spec contracts, tray i18n, emoji
+├── scripts/           # codegen, surface gates, release tooling, acceptance runner, dev CLI wrapper
 ├── assets/            # icons and branding
 ├── flatpak/           # Linux Flatpak packaging (glaze payload)
-├── docs/              # user guides + handoff/benchmark notes
+├── docs/              # user guides
 ├── site/              # GitHub Pages product site
 ├── product.rktd         # release identity metadata
 ├── glaze-schema.json  # canonical Glaze API contract
 ├── taskly-acceptance.rktd  # executable acceptance contract
-└── verify.rkt         # real-window smoke + §6 journey verdicts
+└── verify-planning-*.rkt   # real-window journeys (exclusive worker, recovery)
 ```
-
 ## Compatibility invariants
 
-The host rewrite does not define a new product format.
+There are no users of earlier formats, so the product does not carry
+migration code. What a release must keep consistent:
 
-- `PRAGMA user_version = 5`
-- existing `.db` files open in-place
-- WAL remains enabled
-- default list remains `工作` / `📋` / signed ARGB `0xFF007AFF`
-- task/list storage formats remain those in `shared/spec/DATA-FORMAT.md`
-- CLI meanings and exit codes remain those in `shared/spec/CLI-SPEC.md`
-- visual behavior remains measured against `design/prototype/` (single web
-  host; the old cross-host token parity gate retired with the native hosts)
+- `PRAGMA user_version = 6` and the schema in `shared/spec/DATA-FORMAT.md`
+- the backup JSON (`taskly-backup` version 2) and the snapshot procedure
+- the planning CLI JSON and exit codes in `shared/spec/CLI-SPEC.md`
+- the Glaze route surface (`glaze-schema.json`) and the generated client
+- visual behavior measured against `design/prototype/`
 
 ## Framework dependency rule
 
@@ -251,14 +243,6 @@ Missing rivet/glaze capabilities surface as upstream issues/PRs against
 `turlamai/rivet` / `turlamai/glaze` as product work hits them; the
 historical backlog of taskly-driven framework work (and its resolution
 record) is in git history and the upstream issue trackers.
-## Planning candidate RPC checkpoint (#169)
-
-Starting SHA f8b18dd830bb8f64b9e805d99bcc049f75aeb347; family policy blobs 5d51e402da8b58c03336f8ab17e39f2ed0827a47 / 7adba7463e644a597b286dca9a5c07c736ab51f5 / d4a4de691a9284bf80d75eb31ed1dbf9501b2124. The candidate JSON handler covers the first vertical slice; the existing Glaze schema and generated clients are unchanged until the real host registration is implemented. No secondary transport is introduced. Prior CI: 9 successes, two macOS checks queued. V5 production remains active. Visual gate remains unverified.
-
-### Gated Glaze candidate integration
-
-Starting SHA 52b3fc92404f951dd83aa8520f8195c367575fae; policy blobs 5d51e402da8b58c03336f8ab17e39f2ed0827a47 / 7adba7463e644a597b286dca9a5c07c736ab51f5 / d4a4de691a9284bf80d75eb31ed1dbf9501b2124. The existing authenticated Glaze route `api/host/planning_candidate` delegates to the persistent business worker and a distinct V6 candidate session. It is disabled unless both TASKLY_E2E=1 and TASKLY_PLANNING_CANDIDATE (an explicitly prepared existing file) are configured by the process owner. No page-supplied paths, migration or restore. The TS candidate client uses the existing bridge; the production typed RPC surface is unchanged. The schema baseline was updated from the declared route without executing the generator in this connector session; CI must confirm the exact generated schema. Host adapter tests are added; native-window UI and actual carrier acceptance still pending. No production activation or visual gate closure.
-
 ### Desktop dependency isolation
 
 The desktop source, build and release path uses Glaze exclusively for its

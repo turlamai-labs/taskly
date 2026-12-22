@@ -6,7 +6,7 @@
 > 同步。
 >
 > 状态标注：✅ 已落地（main，平台覆盖见标注）· 🔜 短期可做（宿主层，无 schema
-> 变更）· 🧱 需要 schema v5（迁移成本大，需单独立项）· ❌ 不采纳（附理由）。
+> 变更）· 🧱 需要 schema 变更（需单独立项）· ❌ 不采纳（附理由）。
 >
 > **宿主世代注记（2026-11-20，issue #141）**：本文 ✅ 标注记录于三原生宿主
 > （WinUI/SwiftUI/GTK）世代；该世代已随 glaze 重写退役。当前单一 glaze web
@@ -29,7 +29,7 @@ Things 的灵魂是把"什么时候做"压进四个默认视图，用 **start da
   PRODUCT-SPEC 收录后三平台同步。
 - 🧱 值得立项：`start_date` 列（任务何时"出现"在今天/计划里，与 due 分离）。
   这是 Things 体验的核心机制，也是 2Do「Start Date」的同款能力。需要 schema
-  v5 + 三平台迁移 + CLI/视图语义扩展。
+  数据格式 + 三平台迁移 + CLI/视图语义扩展。
 - 🧱 值得立项：deadline（硬截止）与 due（计划完成）分离，逾期表现不同。
 
 ### 1.2 键盘优先（keyboard-first）
@@ -65,14 +65,14 @@ Things 几乎一切操作无需鼠标：全局快速录入、⌘N 新任务、�
 Scheduled（有日期的）。
 
 - 🧱 值得立项：`starred` 列（0/1）+ Today 旁的 ⭐ 智能视图。轻 schema 变更
-  （一列），可与 start_date 同一次 v5 迁移打包。
+  （一列），可与 start_date 同一次 schema 变更打包。
 
 ### 2.2 重复任务（Recurring）
 
 2Do 的强项：灵活重复规则（日/周/月/年、间隔、按完成日调度）。
 
 - 🧱 值得立项：`recurrence` 列（规则字符串）+ 完成时派生下一次的调度逻辑。
-  派生逻辑必须放 Racket 核心（一份实现），宿主只展示。schema v5 打包。
+  派生逻辑必须放 Racket 核心（一份实现），宿主只展示。schema 变更打包。
 
 ### 2.3 多重提醒与持续催办
 
@@ -155,7 +155,7 @@ SwiftUI DatePicker、WinUI CalendarView、GTK Calendar 等各自原生控件，�
 ## 4. 落地顺序建议
 
 1. 🔜 纯宿主层（无契约变更）：搜索命中高亮、空状态插画化。
-2. 🧱 schema v5 一次迁移打包：`starred` + `start_date` + `recurrence`
+2. 🧱 schema 一次变更打包：`starred` + `start_date` + `recurrence`
    （+ 视为候选的 deadline 分离）。DATA-FORMAT bump、三平台迁移链、CLI-SPEC
    扩展、同一 release 发三平台——需要单独立项评审。
 3. 持续：每个借鉴点先进 `shared/spec/PRODUCT-SPEC.md`，再进实现；宿主不做

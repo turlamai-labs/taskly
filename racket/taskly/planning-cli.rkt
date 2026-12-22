@@ -93,18 +93,35 @@
                     #:read-only? (and (member method read-methods) #t))]
     [else (bad "Unknown offline planning method.")]))
 
+;; Resolve the database the desktop currently uses. The selection file is
+;; only a path hint; the session validates the database independently.
+(define (product-target)
+  (with-handlers ([exn:fail? (lambda (_) (db-fail "Planning selection is missing or invalid."))])
+    (define target (read-planning-selection (product-planning-selection-file)))
+    (unless (and target (explicit-planning-file? (path->string target)))
+      (db-fail "Planning selection is missing, invalid or not a planning database."))
+    (path->string target)))
+
+;; File operations create or copy databases, so they always name the
+;; target explicitly instead of following the desktop selection.
+(define file-methods '("init" "recover" "export"))
+
 (define (run-planning-cli positionals flags)
-  (unless (and (pair? positionals) (andmap (lambda (k) (memq k '(db selection json))) (hash-keys flags)))
+  (unless (and (pair? positionals) (andmap (lambda (k) (memq k '(db selection))) (hash-keys flags)))
     (bad "Use planning help."))
   (define method (car positionals))
   (define args (cdr positionals))
   (cond
     [(equal? method "help")
      (no-args args)
-     (displayln "Offline planning (close Taskly and other writers first)")
-     (displayln "planning init|recover|export --db PATH [SOURCE_OR_DESTINATION]")
-     (displayln "planning METHOD JSON_OBJECT (--db PATH | --selection FILE)")
-     (displayln (string-join planning-methods ", "))
+     (displayln "Taskly planning command line")
+     (displayln "planning help")
+     (displayln "planning init --db NEW.sqlite")
+     (displayln "planning recover SNAPSHOT.sqlite --db NEW.sqlite")
+     (displayln "planning export NEW.sqlite --db CURRENT.sqlite")
+     (displayln "planning METHOD 'JSON_OBJECT' [--db PATH | --selection FILE]")
+     (displayln (string-append "Methods: " (string-join planning-methods ", ")))
+     (displayln "Without --db or --selection, planning methods use the database the desktop app has selected.")
      0]
     [else
      (define db-path (hash-ref flags 'db #f))
@@ -113,8 +130,8 @@
        (bad "Use either --db PATH or --selection FILE, not both."))
      (when (and selection (not (member method planning-methods)))
        (bad "--selection is only supported by planning methods."))
-     ;; Selection metadata is a path hint, not a lock; the chosen database
-     ;; is independently validated by the session.
+     (when (and (member method file-methods) (not db-path))
+       (bad "File operations require an explicit --db PATH."))
      (define raw
        (cond
          [selection
@@ -123,12 +140,54 @@
             (unless (and target (explicit-planning-file? (path->string target)))
               (db-fail "Planning selection is missing, invalid or not a planning database."))
             (path->string target))]
-         [else db-path]))
+         [db-path]
+         [(product-planning-selection-present?) (product-target)]
+         [else #f]))
      (unless (and (string? raw) (not (string=? (string-trim raw) "")))
-       (bad "Offline planning requires an explicit --db PATH or --selection FILE."))
+       (bad "Planning requires --db PATH, --selection FILE or a database selected by the desktop app."))
      (with-handlers ([exn:fail:taskly? raise]
                      [exn:fail:sql? (lambda (e) (db-fail (exn-message e)))])
        (define result (execute method args (path->complete-path raw)))
        (write-json result)
        (newline)
        0)]))
+
+;; Direct entry: racket planning-cli.rkt METHOD 'JSON' [--db PATH].
+;; Positionals may also follow a bare "--" so JSON never has to be parsed
+;; as a flag. Errors use the stderr envelope
+;; {"ok":false,"error":"...","exitCode":N}; success prints one JSON value.
+(module+ main
+  (define positionals '())
+  (define flags (make-hash))
+  (define argv (current-command-line-arguments))
+  (let loop ([i 0] [literal? #f])
+    (when (< i (vector-length argv))
+      (define arg (vector-ref argv i))
+      (cond
+        [literal?
+         (set! positionals (append positionals (list arg)))
+         (loop (add1 i) #t)]
+        [(string=? arg "--") (loop (add1 i) #t)]
+        [(member arg '("--db" "--selection"))
+         (when (= (add1 i) (vector-length argv))
+           (bad (format "~a requires a path." arg)))
+         (hash-set! flags (string->symbol (substring arg 2)) (vector-ref argv (add1 i)))
+         (loop (+ i 2) #f)]
+        [else
+         (set! positionals (append positionals (list arg)))
+         (loop (add1 i) #f)])))
+  (with-handlers ([exn:fail:taskly?
+                   (lambda (e)
+                     (write-json (hasheq 'ok #f
+                                         'error (exn-message e)
+                                         'exitCode (exn:fail:taskly-exit-code e))
+                                 (current-error-port))
+                     (newline (current-error-port))
+                     (exit (exn:fail:taskly-exit-code e)))]
+                  [exn:fail?
+                   (lambda (e)
+                     (write-json (hasheq 'ok #f 'error (exn-message e) 'exitCode 1)
+                                 (current-error-port))
+                     (newline (current-error-port))
+                     (exit 1))])
+    (exit (run-planning-cli positionals flags))))

@@ -21,20 +21,19 @@ Choose an asset from the [official Releases](https://github.com/turlamai/taskly/
 ## First use
 
 1. The first start opens the main window in the "Welcome" state. Choose "Create new database" and pick a folder and file name; the app creates a new empty database there and never overwrites an existing file. "Manage database" opens an existing Taskly database instead. A new database opens straight into the Inbox; no account or cloud service is involved.
-2. Upgrading from 0.1.x or earlier: the first start shows "Existing database found". Choose "Upgrade previous database", quit Taskly completely, then pick the old database file and a new target location; the app writes an upgraded copy and leaves the original untouched. After the upgrade, use "Open an existing V6 database" to select the copy; the app reloads.
-3. Type a task without sensitive information into "＋ Add task…" and press Enter. Open it, set a date and a project, click "Save". Quit and reopen Taskly and confirm the task and its date are still there.
+2. Type a task without sensitive information into "＋ Add task…" and press Enter. Open it, set a date and a project, click "Save". Quit and reopen Taskly and confirm the task and its date are still there.
 
 ## Day to day
 
 - Sidebar: Inbox (unscheduled), Today, Upcoming (anything with a future date), Anytime (actionable, unscheduled), Someday (deferred, no deadline), Logbook (completed) and All. Below are areas and projects; "＋ New project" creates one, and "Edit" on a project row renames it, moves it to another area or deletes it (deleting a project keeps its tasks).
-- Quick add: text typed in a view is captured into that view. A trailing date command keeps the previous syntax: suffixes such as `@10am tomorrow`, `+1d` or `@5pm fri` are recognized, and the task goes to the Inbox with a deadline and time.
+- Quick add: plain text is captured into the current view. A date command in the text becomes a deadline: a trailing `@10am`, `@10am tomorrow` or `@5pm fri`, or a `+30m`, `+2h`, `+1d`, `+2w` anywhere in the text. The task then goes to Anytime with that deadline and reminder time.
 - Task details: the "Today / Tomorrow / Anytime / Someday" buttons schedule quickly; start and deadline are separate dates; "More options" holds repeat (daily / weekly / monthly), priority, tags, reminder time, link and subtasks. Completing a repeating task keeps the finished record in the Logbook and creates exactly one next occurrence.
 - Today: up to three tasks can be marked as focus; "Review today" lists what was completed, what remains and what is still in the Inbox. Review never reschedules or completes anything by itself.
 - Search includes completed tasks. Sorting offers default, manual, priority or date order; manual order moves a task only within its visible group.
 
 ## Data, backup and recovery
 
-Tasks live in one SQLite file at the location you chose when creating or opening the database. The "Database" button at the top right of the main window offers: open an existing database, create a new database, export a full database backup, restore a backup as a new database, and upgrade a V5 database to a separate copy. Every operation writes a separate file, never overwrites an existing one, and never switches the current database without your choice.
+Tasks live in one SQLite file at the location you chose when creating or opening the database. The "Database" button at the top right of the main window offers: open an existing database, create a new database, export a full database backup, and restore a backup as a new database. Every operation writes a separate file, never overwrites an existing one, and never switches the current database without your choice. Databases and backups written by versions before 0.3.0 cannot be opened; create a new database instead.
 
 The selection record lives under `~/.taskly/`. To back up, quit all Taskly processes and copy the whole `~/.taskly/` directory together with the folder that holds the database file. Placing a database in a cloud-synced folder does not make simultaneous editing on several devices supported; multi-device sync is not provided.
 

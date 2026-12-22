@@ -90,7 +90,7 @@
 | 布局缺陷 | 修复 4 处 | ① `body` 网格列 `minmax(0, 1fr)`：视口 901–1247px（含产品默认 1100×760）模拟窗口不再横向溢出 124px；② `.window` 高度 `min(800px, 100dvh - 64px)`：1280×800 下整窗可见；③ 侧栏隐藏断点 760→759px：声明最小宽度 760 下侧栏与设置入口保留；④ 详情层夹取到窗口底部时停在状态栏上方（`place()` 预留状态栏高度，`.dpop` 最大高度同步为 `100% - 52px`） |
 | 渲染复核 | 通过 | 无头 Chromium，1280×800 与 390×844 各屏双主题，另测 1100×760、760×520：`overflowX` 0、页面错误 0、加载失败 0；`list-editor` 的 small 3→0，`task-detail` 5→1（仅图标日期） |
 | web UI 同步 | 已同步 | `apps/desktop/src/style.css` 的 13 条 11／11.5／12.5px 副本对齐原型：11 条为 12px，`.segopt span`、`.keybtn` 取原型值 13px；`.swatch` 高 28px；`shared.ts` 的 `place()` 同步预留状态栏；`shared/spec/DESIGN-TOKENS.md` 的清单圆点 emoji 记为 12px。产品的窗口高度与 `body` 规则有意不同（真实窗口填满视口），未动 |
-| 仓库门禁 | 通过 | `check-design-tokens.py` 已随原三腿门禁退役；`pnpm check`、`pnpm build` 通过；`racket verify.rkt` 真窗 45/45 通过（含 j06 详情层开关） |
+| 仓库门禁 | 通过 | `check-design-tokens.py` 已随原三腿门禁退役；`pnpm check`、`pnpm build` 通过；`racket verify-planning-*.rkt` 真窗通过 |
 
 遗留：
 

@@ -126,15 +126,15 @@ const i18n = {
         'lists.body': 'Separate Work, Life, and Ideas into color-coded lists that stay out of each other\u2019s way.',
         'release.eyebrow': 'Release',
         'release.title': 'Three desktops. One core.',
-        'release.subtitle': 'Taskly ships on macOS (SwiftUI), Windows (WinUI 3), and Linux (GTK4) \u2014 one shared Racket core behind thin first-party hosts, a JSON CLI pinned by a 63-case golden suite, and a single local SQLite file. Download and install the desktop GUI; the CLI currently runs from source.',
-        'r1.title': 'Three native hosts · One core',
-        'r1.body': 'SwiftUI on macOS, WinUI 3 on Windows, GTK4 on Linux \u2014 first-party feel on every desktop, with all logic in one Racket CS core driving them over typed RPC.',
+        'release.subtitle': 'Taskly ships on macOS, Windows and Linux \u2014 one Racket core behind a single Glaze web host, a JSON command line, and one local SQLite file. Download and install the desktop app; the command line currently runs from source.',
+        'r1.title': 'One host · One core',
+        'r1.body': 'The same web UI runs in the system webview on every desktop, with all planning logic in one Racket CS core behind typed routes.',
         'r2.title': 'In-app updates · all platforms',
         'r2.body': 'Silent checks at launch plus a manual check in Settings. The backend verifies an Ed25519-signed update manifest and downloads the artifact; the host installs it \u2014 your data is never touched.',
-        'r3.title': 'Agent CLI · Golden-pinned',
-        'r3.body': 'A headless CLI with stable JSON output and exit codes: `taskly add "Buy milk" --due tomorrow --json`. Byte-level cross-platform parity is pinned by a 63-case golden suite in CI.',
-        'r4.title': 'Open core · AGPL-3.0',
-        'r4.body': 'The desktop core is open source \u2014 free to use, fork, and study. The data format and CLI are documented contracts, not accidents.',
+        'r3.title': 'Command line',
+        'r3.body': 'Every planning method is available from the command line with stable JSON output and exit codes, using the same core and database as the app.',
+        'r4.title': 'Source available · BUSL-1.1',
+        'r4.body': 'The source is available under BUSL-1.1, which converts to MIT four years after each release. The data format and the command line are documented contracts.',
         'cta.download': 'Download from Releases',
         'cta.download-mac': 'Download for macOS',
         'cta.download-win': 'Download for Windows',
@@ -182,15 +182,15 @@ const i18n = {
         'lists.body': '将工作、生活与创意分入各自着色的列表，互不干扰。',
         'release.eyebrow': '发布',
         'release.title': '三大桌面，一个核心。',
-        'release.subtitle': 'Taskly 覆盖 macOS（SwiftUI）、Windows（WinUI 3）与 Linux（GTK4）——共享 Racket 核心驱动轻薄的第一方宿主，JSON CLI 由 63 例 golden 套件钉死，数据就是单个本地 SQLite 文件。桌面 GUI 可下载安装；CLI 目前需从源码运行。',
-        'r1.title': '三端原生 · 一个核心',
-        'r1.body': 'macOS 用 SwiftUI，Windows 用 WinUI 3，Linux 用 GTK4——每个平台都是第一方手感，全部逻辑在一个 Racket CS 核心里经类型化 RPC 驱动它们。',
+        'release.subtitle': 'Taskly 覆盖 macOS、Windows 与 Linux——一个 Racket 核心、一个 Glaze web 宿主、一个 JSON 命令行，数据是单个本地 SQLite 文件。桌面应用可下载安装；命令行目前需从源码运行。',
+        'r1.title': '一个宿主 · 一个核心',
+        'r1.body': '同一套 web 界面在各平台的系统 webview 里运行，全部规划逻辑在一个 Racket CS 核心里，经类型化路由调用。',
         'r2.title': '应用内更新 · 三平台',
         'r2.body': '启动时静默检查 + 设置里手动检查。后端验证 Ed25519 签名的更新清单并下载产物，宿主负责安装——绝不碰你的数据。',
-        'r3.title': 'Agent CLI · Golden 钉死',
-        'r3.body': '无头 CLI，稳定的 JSON 输出与退出码：`taskly add "买牛奶" --due tomorrow --json`。跨平台字节级一致由 CI 中的 63 例 golden 套件钉死。',
-        'r4.title': '开放核心 · AGPL-3.0',
-        'r4.body': '桌面核心开源——自由使用、分叉与研究。数据格式与 CLI 都是成文的契约，而非偶然。',
+        'r3.title': '命令行',
+        'r3.body': '每个规划方法都能在命令行调用，JSON 输出与退出码稳定，与应用共用同一个核心和数据库。',
+        'r4.title': '源码可用 · BUSL-1.1',
+        'r4.body': '源码以 BUSL-1.1 提供，每个版本发布四年后转为 MIT。数据格式与命令行都是成文的契约。',
         'cta.download': '从 Releases 下载',
         'cta.download-mac': '下载 macOS 版',
         'cta.download-win': '下载 Windows 版',
@@ -207,11 +207,11 @@ const i18n = {
 const pageMetadata = {
     en: {
         title: 'Taskly — Organize your life',
-        description: 'Taskly is a clean, focused task manager with keyboard-friendly scheduling shortcuts and an AI-friendly JSON CLI. One shared Racket core (Rivet) drives native SwiftUI, WinUI 3, and GTK4 hosts on macOS, Windows, and Linux — your data stays in one local SQLite file.'
+        description: 'Taskly is a local-first planning tool: Inbox, Today, Upcoming, projects, deadlines and repeating tasks, with a JSON command line for scripts and agents. One Racket core drives a single web host on macOS, Windows and Linux; your data stays in one local SQLite file.'
     },
     zh: {
         title: 'Taskly — 简洁专注的任务管理器',
-        description: 'Taskly 是一款清爽、专注的任务管理器：键盘友好的排程速记、面向 AI 的 JSON CLI。一个共享的 Racket 核心（Rivet）驱动 macOS、Windows 与 Linux 原生应用——数据就是单个本地 SQLite 文件。'
+        description: 'Taskly 是一款本地优先的规划工具：收件箱、今天、即将到来、项目、截止日期和重复任务，并配有面向脚本与 agent 的 JSON 命令行。一个 Racket 核心驱动 macOS、Windows 与 Linux 上的同一个 web 宿主；数据是单个本地 SQLite 文件。'
     }
 };
 
