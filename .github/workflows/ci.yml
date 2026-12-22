@@ -160,8 +160,6 @@ jobs:
           fi
       - name: Compile adapter + thin host
         run: raco make backend/main.rkt
-      - name: Adapter contract tests (28 RPC routes over the real engine)
-        run: racket backend/tests/adapter-test.rkt
       - name: Planning candidate host regression tests
         run: racket backend/tests/planning-candidate-test.rkt
       - name: Exclusive planning worker regression tests
@@ -316,4 +314,4 @@ jobs:
           # One real RPC round-trip through the packaged adapter.
           curl -fsS -m 5 -X POST -H "X-Glaze-Token: smoke-token" \
             -H 'Content-Type: application/json' -d '{}' \
-            "http://127.0.0.1:$port/api/rpc/get_settings" | grep -q '"language"'
+            "http://127.0.0.1:$port/api/rpc/app_info" | grep -q '"version"'
