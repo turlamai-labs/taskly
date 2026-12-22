@@ -4,7 +4,7 @@
          "errors.rkt"
          "model.rkt")
 
-(provide max-task-text-length
+(provide max-task-text-length max-notes-length validate-task-notes!
          max-list-name-length
          max-search-keyword-length
          max-tag-length
@@ -107,6 +107,16 @@
      (raise-taskly 'validation 2
                    (format "URLs must be ~a characters or fewer." max-url-length))]
     [else (string-trim url)]))
+
+;; Notes must fit inside one synchronization revision with room to spare.
+(define max-notes-length 262144)
+(define (validate-task-notes! notes)
+  (unless (or (not notes) (string? notes))
+    (raise-taskly 'validation 2 "Notes must be text."))
+  (when (and notes (> (string-length notes) max-notes-length))
+    (raise-taskly 'validation 2
+                   (format "Notes must be ~a characters or fewer." max-notes-length)))
+  notes)
 
 ;; Database display name (§2a create flow): non-empty, ≤64 chars, no
 ;; characters that are illegal in file names — the prototype's create dialog

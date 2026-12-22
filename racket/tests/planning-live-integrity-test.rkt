@@ -6,7 +6,7 @@
 (define root (make-temporary-file "taskly-live-integrity-~a" 'directory))
 (define path (build-path root "candidate.db"))
 (define count (add1 max-backup-tasks))
-(define note-size (* 5 1024 1024))
+(define note-size (* 64 1024))
 (define (with-connection proc)
   (define conn (sqlite3-connect #:database path #:mode 'read/write))
   (dynamic-wind void (lambda () (proc conn)) (lambda () (disconnect conn))))
@@ -15,11 +15,11 @@
 (dynamic-wind
  void
  (lambda ()
-   (prepare-empty-v6! path)
+   (prepare-empty-database! path)
    (with-connection
     (lambda (conn)
       (define project (candidate-create-project! conn "Tasks"))
-      (query-exec conn "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<?) INSERT INTO tasks(id,list_id,text,completed,created_at) SELECT i,?,'Task',0,'2026-01-01' FROM n" count project)
+      (query-exec conn "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<?) INSERT INTO tasks(id,list_id,text,completed,created_at) SELECT i,?,'Task',0,'2026-01-01T00:00:00+08:00' FROM n" count project)
       (query-exec conn "INSERT INTO task_plans(task_id,schedule,deadline,recurrence) SELECT id,'anytime',due_date,'none' FROM tasks")
       (query-exec conn "UPDATE tasks SET notes=? WHERE id=1" (make-string note-size #\a))))
    ;; Neither exchange limit is a live database corruption condition.
@@ -28,7 +28,7 @@
     (lambda ()
       (check-equal? (string-length (planning-detail-notes (planning-task-detail s 1))) note-size)
       (check-equal? (planning-detail-id (planning-task-detail s count)) count)
-      (check-exn (fails-with #rx"backup exceeds 5 MB")
+      (check-exn (fails-with #rx"invalid tasks rows")
                  (lambda () (planning-command! s 'export-backup)))
       ;; Oversized export is non-destructive; ordinary mutations still work.
       (check-equal? (string-length (planning-detail-notes (planning-task-detail s 1))) note-size)

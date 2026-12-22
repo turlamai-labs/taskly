@@ -170,4 +170,4 @@
   (locked m
     (lambda ()
       (check-generation! m generation)
-      (prepare-empty-v6! target))))
+      (prepare-empty-database! target))))

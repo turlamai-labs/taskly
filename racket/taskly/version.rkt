@@ -16,8 +16,8 @@
          platform-symbol
          architecture-symbol)
 
-(define app-version "0.3.0")
-(define app-build 3)
+(define app-version "0.4.0")
+(define app-build 4)
 (define app-identifier "app.taskly.Taskly")
 (define app-channel 'stable)
 (define app-display-name "Taskly")

@@ -5,7 +5,7 @@
          "../taskly/errors.rkt")
 (define root (make-temporary-file "taskly-session-~a" 'directory))
 (define (prepare-foreign path)
-  (prepare-empty-v6! path)
+  (prepare-empty-database! path)
   (define conn (sqlite3-connect #:database path #:mode 'read/write))
   (dynamic-wind (lambda () (query-exec conn "PRAGMA user_version = 5"))
                 void (lambda () (disconnect conn))))
@@ -19,7 +19,7 @@
    (prepare-foreign path)
    (check-exn exn:fail:taskly? (lambda () (open-planning-session path)))
    (delete-file path)
-   (prepare-empty-v6! path)
+   (prepare-empty-database! path)
    (define s (open-planning-session path))
    (define id #f)
    (dynamic-wind void

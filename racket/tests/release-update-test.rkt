@@ -208,7 +208,7 @@
   (define home (make-temporary-file "taskly-release-home-~a" 'directory))
   (make-directory* (build-path home ".taskly"))
   (define path (profile-database home))
-  (prepare-empty-v6! path)
+  (prepare-empty-database! path)
   (define conn (sqlite3-connect #:database path #:mode 'read/write))
   (dynamic-wind void
                 (lambda () (candidate-create-task! conn "OTA survival probe" (task-plan 'inbox #f #f 'none #f)))

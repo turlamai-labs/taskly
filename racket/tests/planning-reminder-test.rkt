@@ -3,12 +3,12 @@
          "../taskly/planning-snapshot-file.rkt" "../taskly/planning.rkt" "../taskly/planning-store.rkt"
          "../taskly/planning-session.rkt" "../taskly/reminder.rkt"
          "../taskly/planning-wire.rkt" "../taskly/errors.rkt" "../taskly/clock.rkt")
-(define root (make-temporary-file "taskly-reminder-v6-~a" 'directory))
+(define root (make-temporary-file "taskly-reminder-~a" 'directory))
 (define path (build-path root "candidate.db"))
 (define day "2026-12-03")
 (dynamic-wind void
  (lambda ()
-   (prepare-empty-v6! path)
+   (prepare-empty-database! path)
    (define conn (sqlite3-connect #:database path #:mode 'read/write))
    (dynamic-wind void void (lambda () (disconnect conn)))
    (define s (open-planning-session path))

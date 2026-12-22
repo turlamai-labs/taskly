@@ -110,7 +110,8 @@ requirement、放宽断言或用 CLI 代替 GUI 行为来让变更变绿；requi
 
 | 文档 | 内容 |
 |---|---|
-| `shared/spec/DATA-FORMAT.md` | 文件位置、SQLite schema（user_version 6）、备份 JSON v2、快照、独占租约、config.ini |
+| `shared/spec/DATA-FORMAT.md` | 文件位置、SQLite schema（user_version 7，含修订表）、备份 JSON v2、快照、独占租约、config.ini |
+| `shared/spec/SYNC-REVISIONS.md` | 修订格式、冲突规则、目录交换、会话/wire/CLI 三个入口 |
 | `shared/spec/CLI-SPEC.md` | 命令行：方法、JSON 字段、plan 枚举、退出码 0/1/2/4、快速添加语法 |
 | `shared/spec/PRODUCT-SPEC.md` | 视图/排程规则/重复/专注与回顾、宿主行为、真窗验收 |
 | `shared/spec/SYNC-REVISIONS.md` | 多设备同步的修订/发件箱模型（#213，进行中） |
@@ -134,7 +135,7 @@ requirement、放宽断言或用 CLI 代替 GUI 行为来让变更变绿；requi
 taskly/
 ├── racket/taskly/      Racket CS 核心：planning（模型/规则）· planning-store（唯一 SQL）· planning-session · planning-wire（JSON DTO）
 │                       planning-cli · planning-backup · planning-snapshot-file · planning-lease · planning-manager · planning-startup
-│                       sync-*（#213 同步存储，进行中）· updater · version · date-parser · config · paths
+│                       sync（修订捕获与交换：sync / sync-journal / sync-revisions / sync-directory）· updater · version · date-parser · config · paths
 ├── racket/tests/       核心测试（raco test racket/tests）
 ├── backend/            glaze 宿主：main（路由/tray/hotkey/提醒定时器）· business-api · planning-candidate（独占 worker）· tests
 ├── apps/desktop/       唯一 web UI（Vite + TS；planning 工作区、详情、项目、设置、数据库管理、e2e harness）

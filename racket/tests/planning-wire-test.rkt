@@ -7,7 +7,7 @@
 (define day "2026-12-03")
 (dynamic-wind void
  (lambda ()
-   (prepare-empty-v6! path)
+   (prepare-empty-database! path)
    (define conn (sqlite3-connect #:database path #:mode 'read/write))
    (dynamic-wind void void (lambda () (disconnect conn)))
    (define s (open-planning-session path))

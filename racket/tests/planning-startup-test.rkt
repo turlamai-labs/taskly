@@ -80,7 +80,7 @@
         (delete-file metadata)
         ;; A selected file that is not a planning database is not
         ;; permission to activate or change it.
-        (prepare-empty-v6! foreign)
+        (prepare-empty-database! foreign)
         (let ([conn (sqlite3-connect #:database foreign #:mode 'read/write)])
           (dynamic-wind (lambda () (query-exec conn "PRAGMA user_version = 5"))
                         void (lambda () (disconnect conn))))
@@ -91,7 +91,7 @@
         (unbound?)
         (check-equal? (file->bytes metadata) foreign-selection)
         (check-equal? (file->bytes foreign) foreign-bytes)
-        (prepare-empty-v6! selected)
+        (prepare-empty-database! selected)
         (write-planning-selection! metadata selected)
         ;; Keep noncanonical but valid formatting, proving restore never
         ;; republishes metadata even on a successful activation.

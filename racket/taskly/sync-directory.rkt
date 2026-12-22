@@ -1,10 +1,11 @@
 #lang racket/base
 
-;; Experimental local-directory transport for the common revision journal.
-;; A file provider transports immutable JSON files, never SQLite or its WAL.
+;; Directory transport for revisions: a folder per workspace that a file
+;; sync tool (or the user) copies between devices. It carries immutable
+;; JSON files, never SQLite or its WAL.
 (require json racket/file racket/path racket/list
-         "errors.rkt" "sync-journal.rkt" "sync-revisions.rkt")
-(provide prepare-sync-directory! sync-directory-publish! sync-directory-receive!)
+         "errors.rkt" "sync-revisions.rkt")
+(provide prepare-sync-directory! publish-directory-revision! read-directory-revisions)
 
 (define max-revision-bytes (* 1024 1024))
 (define (bad message) (raise-taskly 'validation 2 message))
@@ -102,34 +103,15 @@
         (verify-published! dest workspace id op))
       (lambda () (delete-directory/files stage)))]))
 
-;; Publishing and receiving are separate operations. Acknowledgement
-;; means verified local directory publication, NOT remote receipt.
-;; Earlier successful publications survive a later failure; the failed
-;; operation and untouched outbox tail remain retryable.
-(define (sync-directory-publish! j root)
-  (define workspace (sync-journal-workspace j))
-  (define dir (bound-directory root workspace))
-  (for/sum ([op (in-list (sync-journal-outbox j))])
-    (publish-one! dir workspace op)
-    (sync-journal-ack! j (list (hash-ref op 'operation)))
-    1))
-
-;; Read the complete recognized file set before importing one atomic
-;; batch. Unrelated files and private staging entries are ignored.
-;; Canonical invalid files are errors, not silently skipped. Out-of-order
-;; ancestors remain pending in the journal until they arrive.
+;; Scanners read the complete recognized file set before the caller
+;; imports one atomic batch. Unrelated files and private staging entries
+;; are ignored. Canonical invalid files are errors, not silently skipped.
+;; Out-of-order ancestors remain pending until they arrive.
 (define (read-directory-revisions root workspace)
   (define dir (bound-directory root workspace))
   (define names
     (sort (filter candidate-name? (map path->string (directory-list dir))) string<?))
-  (define revisions
-    (for/list ([name (in-list names)])
-      (read-revision (build-path dir name) workspace (substring name 0 32))))
-  revisions)
-(define (sync-directory-receive! j root)
-  (sync-journal-import! j (read-directory-revisions root (sync-journal-workspace j))))
-;; Trusted transport primitives reused by the integrated business store.
-(module+ planning-transport
-  (provide read-directory-revisions publish-directory-revision! max-revision-bytes)
-  (define (publish-directory-revision! root workspace op)
-    (publish-one! (bound-directory root workspace) workspace op)))
+  (for/list ([name (in-list names)])
+    (read-revision (build-path dir name) workspace (substring name 0 32))))
+(define (publish-directory-revision! root workspace op)
+  (publish-one! (bound-directory root workspace) workspace op))

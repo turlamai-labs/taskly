@@ -10,14 +10,14 @@
 (define bad (build-path root "invalid.sqlite"))
 (define rejected (build-path root "rejected.sqlite"))
 (define day "2026-12-03")
-(define note-size (* 5 1024 1024))
+(define note-size 262144)
 (define (with-connection path proc)
   (define conn (sqlite3-connect #:database path #:mode 'read/write))
   (dynamic-wind void (lambda () (proc conn)) (lambda () (disconnect conn))))
 (dynamic-wind
  void
  (lambda ()
-   (prepare-empty-v6! source)
+   (prepare-empty-database! source)
    (with-connection source
      (lambda (conn)
        (query-value conn "PRAGMA journal_mode=WAL")
@@ -25,7 +25,10 @@
        (define id (candidate-create-task! conn "Repeat" (task-plan 'dated day day 'weekly #f)))
        (define successor (candidate-complete! conn id day))
        (candidate-delete-task! conn successor)
-       (query-exec conn "UPDATE tasks SET notes=? WHERE id=?" (make-string note-size #\a) id)))
+       (query-exec conn "UPDATE tasks SET notes=? WHERE id=?" (make-string note-size #\a) id)
+       ;; Individually valid notes that together exceed the backup limit.
+       (for ([i (in-range 24)])
+         (candidate-create-task! conn "Filler" (deadline-plan #f) #:notes (make-string note-size #\a)))))
    (define s (open-planning-session source))
    (dynamic-wind void
      (lambda ()

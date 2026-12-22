@@ -2,7 +2,7 @@
 ;; Explicit JSON DTOs shared by future Glaze and Rivet adapters. Not a
 ;; registered RPC endpoint; session ownership and authorization stay in host.
 (require racket/match racket/list "planning.rkt" "planning-session.rkt"
-         "planning-store.rkt" "model.rkt" "errors.rkt" "reminder.rkt" "clock.rkt")
+         "planning-store.rkt" "model.rkt" "errors.rkt" "reminder.rkt" "clock.rkt" "sync-revisions.rkt")
 (provide plan->json json->plan detail->json snapshot->json
          planning-json-read planning-json-save! planning-rpc/json)
 (define (bad msg) (raise-taskly 'validation 2 msg))
@@ -13,26 +13,6 @@
   (unless (and (hash? p) (= (hash-count p) (length keys))
                (andmap (lambda (k) (hash-has-key? p k)) keys))
     (bad "Unexpected DTO fields.")))
-(define (plan->json p)
-  (hasheq 'schedule (symbol->string (task-plan-schedule p))
-          'start (n (task-plan-start p)) 'deadline (n (task-plan-deadline p))
-          'recurrence (symbol->string (task-plan-recurrence p)) 'anchor (n (task-plan-anchor p))))
-(define (json->plan p)
-  (shape p '(schedule start deadline recurrence anchor))
-  (unless (and (string? (field p 'schedule)) (string? (field p 'recurrence)))
-    (bad "Invalid plan enum."))
-  (validate-plan! (task-plan (string->symbol (field p 'schedule)) (o (field p 'start))
-                             (o (field p 'deadline)) (string->symbol (field p 'recurrence))
-                             (o (field p 'anchor)))))
-(define (detail->json t)
-  (hasheq 'id (planning-detail-id t) 'project (n (planning-detail-project t))
-          'title (planning-detail-title t) 'notes (n (planning-detail-notes t))
-          'priority (planning-detail-priority t) 'tags (planning-detail-tags t)
-          'subtasks (for/list ([x (in-list (planning-detail-subtasks t))])
-                      (hasheq 'text (subtask-text x) 'done (subtask-done x)))
-          'url (n (planning-detail-url t)) 'dueTime (n (planning-detail-due-time t))
-          'createdAt (planning-detail-created-at t) 'completed (planning-detail-completed t)
-          'plan (plan->json (planning-detail-plan t)) 'completedOn (n (planning-detail-completed-on t))))
 (define (snapshot->json s)
   (define rev (planning-state-review s))
   (hasheq 'day (planning-state-day s)
@@ -150,4 +130,20 @@
     [(delete)
      (shape args '(id))
      (hasheq 'deleted (planning-command! s 'delete-task (id-field args 'id)))]
+    ;; Revision exchange. Directory paths stay with the host and the
+    ;; command line; the wire only moves revisions and decisions.
+    [(sync/outbox) (shape args '()) (planning-sync-outbox s)]
+    [(sync/state) (shape args '()) (planning-sync-state s)]
+    [(sync/conflicts) (shape args '()) (planning-sync-conflicts s)]
+    [(sync/import)
+     (unless (and (hash? args) (equal? (hash-count args) 1) (list? (hash-ref args 'revisions #f)))
+       (bad "Expected a revision list."))
+     (planning-sync-import! s (hash-ref args 'revisions))]
+    [(sync/resolve)
+     (shape args '(kind entity expected chosen))
+     (define kind (field args 'kind))
+     (unless (and (string? kind) (sync-kind? kind)) (bad "Unknown entity kind."))
+     (unless (and (list? (field args 'expected)) (andmap sync-id? (field args 'expected)))
+       (bad "Invalid conflict set."))
+     (planning-sync-resolve! s (string->symbol kind) (field args 'entity) (field args 'expected) (field args 'chosen))]
     [else (bad "Unknown planning RPC.")]))

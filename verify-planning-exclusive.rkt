@@ -15,7 +15,7 @@
 (current-taskly-home root)
 (define selected (build-path root "planning.sqlite"))
 (define metadata (build-path root "selection.json"))
-(prepare-empty-v6! selected)
+(prepare-empty-database! selected)
 (write-planning-selection! metadata selected)
 (define metadata-before (file->bytes metadata))
 (putenv "TASKLY_E2E" "1")
@@ -83,7 +83,7 @@
        (webview-navigate wv (string-append test-url "#planning"))
        (wait-report url "exclusive-fixture")
        (ensure (equal? (planning url "status" (hasheq)) (hasheq 'enabled #t 'generation 1))
-               "Planning page failed to activate V6")
+               "Planning page failed to activate the workspace")
        (define created
          (planning url "quick-capture"
                    (hasheq 'generation 1 'payload (hasheq 'text "Exclusive external mutation"))))

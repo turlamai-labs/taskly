@@ -10,10 +10,10 @@
 (dynamic-wind
  void
  (lambda ()
-   (prepare-empty-v6! path)
+   (prepare-empty-database! path)
    (with-connection
     (lambda (conn)
-      (check-equal? (query-value conn "PRAGMA user_version") 6)
+      (check-equal? (query-value conn "PRAGMA user_version") 7)
       ;; Schema creation refuses a database that is not empty.
       (check-exn exn:fail:taskly? (lambda () (create-planning-schema! conn)))
       (define project (candidate-create-project! conn "Release"))

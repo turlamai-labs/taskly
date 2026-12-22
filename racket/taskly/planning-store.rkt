@@ -1,8 +1,12 @@
 #lang racket/base
 ;; Planning storage. One schema, created in a single step; there is no
-;; older store to migrate from.
-(require db racket/match json "planning.rkt" "errors.rkt" "clock.rkt" "validation.rkt" "model.rkt")
-(provide create-planning-schema! ensure-planning-schema! candidate-plan candidate-set-plan!
+;; older store to migrate from. The domain tables are the local projection
+;; of the revision graph that sync.rkt maintains in the same database.
+(require db racket/match racket/string json "planning.rkt" "errors.rkt" "clock.rkt" "validation.rkt" "model.rkt")
+(provide create-planning-schema! application-id require-store!
+         task-detail save-task-detail! (struct-out planning-detail)
+         plan->json json->plan detail->json jnull json-false json-field json-shape
+         candidate-plan candidate-set-plan!
          candidate-complete! candidate-reopen! candidate-focus candidate-toggle-focus!
          candidate-review (struct-out planning-review)
          candidate-create-task! candidate-delete-task! candidate-move-task!
@@ -13,25 +17,48 @@
 (define (fail message) (raise-taskly 'database 4 message))
 (define (nullable value) (if value value sql-null))
 (define (value-or-false v) (if (sql-null? v) #f v))
-;; The sync store has a distinct on-disk version. Only the trusted
-;; capture adapter may reuse business functions on its explicitly checked
-;; connection; ordinary sessions still reject it.
-(define experimental-sync-connection (make-parameter #f))
-(define (require-v6 conn)
-  (define version (query-value conn "PRAGMA user_version"))
-  (unless (or (= version 6)
-              (and (= version 7) (eq? conn (experimental-sync-connection))))
-    (fail "Expected a staged v6 database.")))
-(module+ sync-capture
-  (provide call-with-experimental-sync-store)
-  (define (call-with-experimental-sync-store conn proc)
-    (unless (and (= (query-value conn "PRAGMA user_version") 7)
-                 (= (query-value conn "PRAGMA application_id") 1414744651))
-      (fail "Expected an experimental synchronization store."))
-    (parameterize ([experimental-sync-connection conn]) (proc))))
+(define application-id 1414744651)
+(define (require-store! conn)
+  (unless (and (= (query-value conn "PRAGMA user_version") 7)
+               (= (query-value conn "PRAGMA application_id") application-id))
+    (fail "Expected a planning database.")))
+(struct planning-detail (id project title notes priority tags subtasks url due-time created-at completed plan completed-on successor) #:transparent)
+(define (opt v) (if (sql-null? v) #f v))
+(define (decode-list raw)
+  (if (sql-null? raw) '() (string->jsexpr raw)))
+
+;; JSON shapes shared by the wire adapter and the revision values.
+(define (jnull v) (if v v 'null))
+(define (json-false v) (if (eq? v 'null) #f v))
+(define (json-field p k) (hash-ref p k (lambda () (fail (format "Missing field: ~a" k)))))
+(define (json-shape p keys)
+  (unless (and (hash? p) (= (hash-count p) (length keys))
+               (andmap (lambda (k) (hash-has-key? p k)) keys))
+    (fail "Unexpected DTO fields.")))
+(define (plan->json p)
+  (hasheq 'schedule (symbol->string (task-plan-schedule p))
+          'start (jnull (task-plan-start p)) 'deadline (jnull (task-plan-deadline p))
+          'recurrence (symbol->string (task-plan-recurrence p)) 'anchor (jnull (task-plan-anchor p))))
+(define (json->plan p)
+  (json-shape p '(schedule start deadline recurrence anchor))
+  (unless (and (string? (json-field p 'schedule)) (string? (json-field p 'recurrence)))
+    (fail "Invalid plan enum."))
+  (validate-plan! (task-plan (string->symbol (json-field p 'schedule)) (json-false (json-field p 'start))
+                             (json-false (json-field p 'deadline)) (string->symbol (json-field p 'recurrence))
+                             (json-false (json-field p 'anchor)))))
+(define (detail->json t)
+  (hasheq 'id (planning-detail-id t) 'project (jnull (planning-detail-project t))
+          'title (planning-detail-title t) 'notes (jnull (planning-detail-notes t))
+          'priority (planning-detail-priority t) 'tags (planning-detail-tags t)
+          'subtasks (for/list ([x (in-list (planning-detail-subtasks t))])
+                      (hasheq 'text (subtask-text x) 'done (subtask-done x)))
+          'url (jnull (planning-detail-url t)) 'dueTime (jnull (planning-detail-due-time t))
+          'createdAt (planning-detail-created-at t) 'completed (planning-detail-completed t)
+          'plan (plan->json (planning-detail-plan t)) 'completedOn (jnull (planning-detail-completed-on t))))
 
 ;; The complete planning schema, created in one transaction on a private
-;; empty connection. A failure leaves no partial schema behind.
+;; empty connection. A failure leaves no partial schema behind. The
+;; revision tables and the version stamp are added by sync.rkt.
 (define (create-planning-schema! conn)
   (unless (and (= 0 (query-value conn "PRAGMA user_version"))
                (null? (query-rows conn "SELECT name FROM sqlite_master")))
@@ -42,16 +69,62 @@
      (query-exec conn "CREATE TABLE lists (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, icon TEXT, color INTEGER, created_at TEXT NOT NULL)")
      (query-exec conn "CREATE TABLE tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, list_id INTEGER, text TEXT NOT NULL, due_date TEXT, due_time TEXT, completed INTEGER DEFAULT 0, created_at TEXT NOT NULL, notes TEXT, priority INTEGER DEFAULT 0, tags TEXT, subtasks TEXT, url TEXT, FOREIGN KEY (list_id) REFERENCES lists (id))")
      (create-planning-indexes! conn)
-     (create-planning-tables! conn)
-     (query-exec conn "PRAGMA user_version = 6"))))
+     (create-planning-tables! conn))))
 
-;; Databases written by 0.3.0 may predate the area and order tables.
-;; The additions are idempotent and never touch existing rows.
-(define (ensure-planning-schema! conn)
+;; Full editable detail. All fields commit together; completion, creation
+;; timestamp and successor linkage are store-owned, never client-set.
+(define (task-detail conn id)
+  (define row
+    (query-maybe-row conn "SELECT t.id,t.list_id,t.text,t.notes,t.priority,t.tags,t.subtasks,t.url,t.due_time,t.created_at,t.completed,p.completed_on,p.successor_id FROM tasks t JOIN task_plans p ON p.task_id=t.id WHERE t.id=?" id))
+  (unless row (raise-taskly 'validation 2 "Task not found."))
+  (planning-detail id (opt (vector-ref row 1)) (vector-ref row 2)
+                   (opt (vector-ref row 3)) (or (opt (vector-ref row 4)) 0)
+                   (decode-list (vector-ref row 5))
+                   (for/list ([x (in-list (decode-list (vector-ref row 6)))])
+                     (subtask (hash-ref x 'text) (hash-ref x 'done)))
+                   (opt (vector-ref row 7)) (opt (vector-ref row 8))
+                   (vector-ref row 9) (= 1 (vector-ref row 10))
+                   (candidate-plan conn id) (opt (vector-ref row 11)) (opt (vector-ref row 12))))
+(define (sql-opt v) (if v v sql-null))
+(define (save-task-detail! conn id title project plan notes priority tags subtasks url time)
+  (define text (validate-task-text! title))
+  (validate-plan! plan)
+  (validate-task-priority! priority)
+  (define clean-tags (validate-task-tags! tags))
+  (define clean-subs (validate-task-subtasks! subtasks))
+  (define clean-url (validate-task-url! url))
+  (validate-task-notes! notes)
+  (unless (or (not time)
+              (and (string? time)
+                   (regexp-match? #px"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$" time)))
+    (raise-taskly 'validation 2 "A reminder time requires valid HH:mm."))
+  (unless (or (not project) (exact-positive-integer? project))
+    (raise-taskly 'validation 2 "Invalid project ID."))
   (call-with-transaction
    conn
    (lambda ()
-     (create-planning-tables! conn))))
+     (require-store! conn)
+     (define previous (task-detail conn id))
+     ;; A time without a deadline is dormant. Permit an unchanged
+     ;; dormant value during unrelated detail edits, but never create a
+     ;; new time-only reminder or retain a time when the deadline is cleared.
+     (when (and time (not (task-plan-deadline plan))
+                (not (and (not (task-plan-deadline (planning-detail-plan previous)))
+                          (equal? time (planning-detail-due-time previous)))))
+       (raise-taskly 'validation 2 "A reminder time requires a deadline."))
+     (check-project conn project)
+     (query-exec conn "UPDATE tasks SET text=?,list_id=?,due_date=?,due_time=?,notes=?,priority=?,tags=?,subtasks=?,url=? WHERE id=?"
+                 text (sql-opt project) (sql-opt (task-plan-deadline plan))
+                 (sql-opt time) (sql-opt notes) priority
+                 (jsexpr->string clean-tags)
+                 (jsexpr->string (for/list ([x (in-list clean-subs)])
+                                   (hasheq 'text (subtask-text x) 'done (subtask-done x))))
+                 (sql-opt clean-url) id)
+     (query-exec conn "UPDATE task_plans SET schedule=?,start_date=?,deadline=?,recurrence=?,anchor=? WHERE task_id=?"
+                 (symbol->string (task-plan-schedule plan))
+                 (sql-opt (task-plan-start plan)) (sql-opt (task-plan-deadline plan))
+                 (symbol->string (task-plan-recurrence plan)) (sql-opt (task-plan-anchor plan)) id)
+     (task-detail conn id))))
 
 (define (create-planning-indexes! conn)
   (query-exec conn "CREATE INDEX IF NOT EXISTS idx_tasks_list_id ON tasks(list_id)")
@@ -66,7 +139,7 @@
   (query-exec conn "CREATE TABLE IF NOT EXISTS task_order (task_id INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, rank INTEGER NOT NULL CHECK(rank>0))"))
 
 (define (candidate-plan conn id)
-  (require-v6 conn)
+  (require-store! conn)
   (define row (query-maybe-row conn "SELECT schedule,start_date,deadline,recurrence,anchor FROM task_plans WHERE task_id=?" id))
   (and row
        (match row
@@ -81,7 +154,7 @@
   (call-with-transaction
    conn
    (lambda ()
-     (require-v6 conn)
+     (require-store! conn)
      (unless (candidate-plan conn id) (fail "Task planning record not found."))
      (query-exec conn "UPDATE task_plans SET schedule=?,start_date=?,deadline=?,recurrence=?,anchor=? WHERE task_id=?"
                  (symbol->string (task-plan-schedule plan))
@@ -121,7 +194,7 @@
   (call-with-transaction
    conn
    (lambda ()
-     (require-v6 conn)
+     (require-store! conn)
      (match-define (vector completed successor) (task-state conn id))
      (cond
        [(= completed 1) (value-or-false successor)]
@@ -152,7 +225,7 @@
   (call-with-transaction
    conn
    (lambda ()
-     (require-v6 conn)
+     (require-store! conn)
      (match-define (vector completed successor) (task-state conn id))
      (cond
        [(not (sql-null? successor)) 'locked]
@@ -163,7 +236,7 @@
         'restored]))))
 
 (define (candidate-focus conn day)
-  (require-v6 conn)
+  (require-store! conn)
   (check-day day)
   (query-list conn "SELECT f.task_id FROM daily_focus f JOIN tasks t ON t.id=f.task_id JOIN task_plans p ON p.task_id=t.id WHERE f.day=? ORDER BY f.slot" day))
 
@@ -172,7 +245,7 @@
   (call-with-transaction
    conn
    (lambda ()
-     (require-v6 conn)
+     (require-store! conn)
      (define ids (candidate-focus conn day))
      (define plan (candidate-plan conn id))
      (define eligible?
@@ -188,7 +261,7 @@
 
 (struct planning-review (completed remaining inbox) #:transparent)
 (define (candidate-review conn day)
-  (require-v6 conn)
+  (require-store! conn)
   (check-day day)
   (define ids (query-list conn "SELECT t.id FROM tasks t JOIN task_plans p ON p.task_id=t.id WHERE t.completed=0 ORDER BY t.id"))
   (planning-review
@@ -206,8 +279,7 @@
                                 #:notes [notes #f] #:due-time [time #f])
   (define text (validate-task-text! title))
   (validate-plan! plan)
-  (unless (or (not notes) (string? notes))
-    (raise-taskly 'validation 2 "Notes must be text."))
+  (validate-task-notes! notes)
   (when time
     (unless (and (task-plan-deadline plan) (string? time)
                  (regexp-match? #px"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$" time))
@@ -215,7 +287,7 @@
   (call-with-transaction
    conn
    (lambda ()
-     (require-v6 conn)
+     (require-store! conn)
      (check-project conn project)
      (query-exec conn "INSERT INTO tasks(list_id,text,due_date,due_time,notes,completed,created_at) VALUES(?,?,?,?,?,0,?)"
                  (nullable project) text (nullable (task-plan-deadline plan))
@@ -231,7 +303,7 @@
   (call-with-transaction
    conn
    (lambda ()
-     (require-v6 conn)
+     (require-store! conn)
      (task-state conn id)
      (check-project conn project)
      (query-exec conn "UPDATE tasks SET list_id=? WHERE id=?" (nullable project) id)
@@ -241,7 +313,7 @@
   (call-with-transaction
    conn
    (lambda ()
-     (require-v6 conn)
+     (require-store! conn)
      (cond
        [(not (candidate-plan conn id)) #f]
        [else
@@ -255,7 +327,7 @@
 
 (struct planning-project (id name icon color area) #:transparent)
 (define (candidate-projects conn)
-  (require-v6 conn)
+  (require-store! conn)
   (for/list ([row (in-list (query-rows conn "SELECT l.id,l.name,l.icon,l.color,a.name FROM lists l LEFT JOIN project_areas p ON p.project_id=l.id LEFT JOIN areas a ON a.id=p.area_id ORDER BY l.id"))])
     (match row [(vector id name icon color area)
                 (planning-project id name (value-or-false icon) (value-or-false color) (value-or-false area))])))
@@ -283,7 +355,7 @@
   (call-with-transaction
    conn
    (lambda ()
-     (require-v6 conn)
+     (require-store! conn)
      (define aid (area-id! conn area))
      (check-project-name conn clean aid 0)
      (query-exec conn "INSERT INTO lists(name,icon,color,created_at) VALUES(?,?,?,?)"
@@ -296,7 +368,7 @@
   (call-with-transaction
    conn
    (lambda ()
-     (require-v6 conn)
+     (require-store! conn)
      (check-project conn id)
      (define aid (area-id! conn area))
      (check-project-name conn clean aid id)
@@ -307,7 +379,7 @@
   (call-with-transaction
    conn
    (lambda ()
-     (require-v6 conn)
+     (require-store! conn)
      (check-project conn id)
      (query-exec conn "UPDATE tasks SET list_id=NULL WHERE list_id=?" id)
      (query-exec conn "DELETE FROM project_areas WHERE project_id=?" id)
@@ -320,7 +392,7 @@
   (call-with-transaction
    conn
    (lambda ()
-     (require-v6 conn)
+     (require-store! conn)
      (cond
        [(not (query-maybe-value conn "SELECT id FROM lists WHERE id=?" id)) #f]
        [else

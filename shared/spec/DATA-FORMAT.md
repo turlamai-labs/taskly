@@ -30,15 +30,16 @@ no `--db` is given and never writes it.
 
 ## 2. Database identification
 
-The file is SQLite 3 with `PRAGMA user_version = 6`. A file with any other
-`user_version`, or not a database, is refused with exit code 4 before any
-table is touched. There is no migration path from older schemas: there are
-no users of them. A 0.3.0 database (also `user_version 6`, missing the
-tables added later) is completed in place by adding the missing tables.
+The file is SQLite 3 with `PRAGMA user_version = 7` and
+`PRAGMA application_id = 1414744651`. A file with other values, or not a
+database, is refused with exit code 4 before any table is touched. There
+is no migration path from older schemas: there are no users of them.
+Databases written by 0.3.0 (`user_version 6`) must be recreated; move
+their content with a backup export first.
 
-Connections use `journal_mode = WAL`. WAL is for local crash recovery only;
-a live database directory is not a synchronisation mechanism. Move data
-between machines with a snapshot (§5).
+Connections use `journal_mode = WAL`. WAL is for local crash recovery only.
+Devices exchange revisions as described in `SYNC-REVISIONS.md`; a live
+database file itself is never copied between machines.
 
 ## 3. Schema
 
@@ -83,15 +84,35 @@ CREATE TABLE task_order (
 CREATE INDEX idx_tasks_list_id ON tasks(list_id);
 CREATE INDEX idx_tasks_completed ON tasks(completed);
 CREATE INDEX idx_tasks_due_date ON tasks(due_date);
+
+-- Revision history, see SYNC-REVISIONS.md
+CREATE TABLE sync_identity (
+  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+  workspace TEXT NOT NULL, device TEXT NOT NULL);
+CREATE TABLE sync_revisions (
+  operation TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL);  -- JSON
+CREATE TABLE sync_outbox (
+  operation TEXT PRIMARY KEY NOT NULL REFERENCES sync_revisions(operation));
+CREATE TABLE sync_task_identity (
+  local_id INTEGER PRIMARY KEY, task TEXT UNIQUE NOT NULL,
+  head TEXT UNIQUE NOT NULL REFERENCES sync_revisions(operation));
+CREATE TABLE sync_project_identity (
+  local_id INTEGER PRIMARY KEY, project TEXT UNIQUE NOT NULL,
+  head TEXT UNIQUE NOT NULL REFERENCES sync_revisions(operation));
+CREATE TABLE sync_entity_head (
+  kind TEXT NOT NULL, entity TEXT NOT NULL,
+  head TEXT NOT NULL REFERENCES sync_revisions(operation),
+  PRIMARY KEY(kind,entity));
 ```
 
 Every task has exactly one `task_plans` row. Dates are `yyyy-MM-dd` local
 civil days; `due_time` is `HH:mm` and is only meaningful with `due_date`.
-`completed_on` is the civil day of completion; `successor_id` points at the
-next occurrence created by completing a recurring task. Plan rules (valid
-schedule, deadline not before start, recurring tasks have a start) and the
-uniqueness of focus slots are checked by the store on every write and again
-over the whole database before a snapshot or backup is produced.
+`notes` is at most 262144 characters so one revision fits the transport
+limit. `completed_on` is the civil day of completion; `successor_id` points
+at the next occurrence created by completing a recurring task. Plan rules
+(valid schedule, deadline not before start, recurring tasks have a start)
+and the uniqueness of focus slots are checked by the store on every write
+and again over the whole database before a snapshot or backup is produced.
 
 The table name `lists` is historical; in the product and in JSON it is
 always called a project.
@@ -114,7 +135,11 @@ Each table is an array of rows; each row is an array in the column order of
 counters so restored ids are never reused. Import validates every row
 (ids, text lengths, dates, plan rules, foreign keys), and the whole restore
 runs in one transaction; any failure leaves the target unchanged. Limits:
-5 MiB of JSON and 30 000 rows per table.
+5 MiB of JSON and 30 000 rows per table. A restore starts a new revision
+identity space: the previous revision history and outbox are discarded and
+every restored project, task, focus day and the order receive a fresh
+identity and an initial revision, so other devices see the restored state
+as new entities rather than edits of entities they may still hold.
 
 Version 1 backups are not accepted.
 

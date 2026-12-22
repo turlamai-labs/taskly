@@ -1,23 +1,31 @@
 #lang racket/base
-;; Candidate-only application boundary. No Glaze/Rivet dependencies.
-;; The session owns the connection and serializes every request.
+;; Application boundary. No Glaze/Rivet dependencies.
+;; The session owns the connection and serializes every request. Every
+;; mutation records an immutable revision in the same transaction
+;; (sync.rkt), so the domain tables are always a projection of the
+;; revision graph and the outbox names what other devices have not seen.
 (require db json racket/file racket/path racket/list racket/vector racket/match
          "planning.rkt" "planning-store.rkt" "planning-backup.rkt"
          "planning-snapshot-file.rkt" "planning-lease.rkt" "date-parser.rkt"
+         "sync.rkt" "sync-directory.rkt"
          "reminder.rkt" "errors.rkt" "clock.rkt" "validation.rkt" "model.rkt" racket/string)
 (provide open-planning-session close-planning-session!
          planning-export-snapshot!
          planning-command! planning-snapshot
          (struct-out planning-row) (struct-out planning-state)
-         (struct-out planning-detail) planning-task-detail planning-search planning-reminders! planning-reminder-ack!)
+         (struct-out planning-detail) planning-task-detail planning-search planning-reminders! planning-reminder-ack!
+         planning-sync-outbox planning-sync-import! planning-sync-state planning-sync-conflicts
+         planning-sync-publish! planning-sync-receive! planning-sync-resolve! planning-sync-workspace)
 
-(struct session (conn lock closed? undo serial reminders lease) #:mutable)
-(struct deleted-task (token task plan focus rank) #:transparent)
+(struct session (conn lock closed? undo serial reminders lease workspace device) #:mutable)
+(struct deleted-task (token task plan focus rank entity) #:transparent)
 (struct planning-row (id project title completed plan completed-on priority rank) #:transparent)
 (struct planning-state (day tasks projects focus review) #:transparent)
-(struct planning-detail (id project title notes priority tags subtasks url due-time created-at completed plan completed-on) #:transparent)
 (define (fail message) (raise-taskly 'validation 2 message))
 (define (opt v) (if (sql-null? v) #f v))
+(define (decode-list raw) (if (sql-null? raw) '() (string->jsexpr raw)))
+(define (attached-task-ids conn project)
+  (query-list conn "SELECT id FROM tasks WHERE list_id=?" project))
 (define (offline-fail message) (raise-taskly 'database 4 message))
 (define (assert-offline-file path)
   (unless (file-exists? path) (offline-fail "Planning database does not exist."))
@@ -42,22 +50,20 @@
                      (raise e))])
     (when offline? (assert-offline-file (path->complete-path path)))
     (set! conn (sqlite3-connect #:database path #:mode (if read-only? 'read-only 'read/write)))
-    (unless (= (query-value conn "PRAGMA user_version") 6)
-      (fail "Planning session requires a planning database."))
+    (require-store! conn)
     (query-exec conn "PRAGMA foreign_keys=ON")
     (unless (= (query-value conn "PRAGMA foreign_keys") 1)
       (fail "Foreign keys could not be enabled."))
-    ;; Read-only consumers must never run schema DDL. Require an already
-    ;; complete database and verify physical consistency.
-    (if read-only?
-        (unless (and (equal? (query-list conn "PRAGMA integrity_check") '("ok"))
-                     (null? (query-rows conn "PRAGMA foreign_key_check")))
-          (fail "Planning database integrity validation failed."))
-        ;; Databases written by 0.3.0 may lack the later additive tables.
-        (ensure-planning-schema! conn))
+    (define-values (workspace device) (sync-identity conn))
+    ;; Read-only consumers must never run schema DDL. Require a complete
+    ;; database and verify physical consistency.
+    (when read-only?
+      (unless (and (equal? (query-list conn "PRAGMA integrity_check") '("ok"))
+                   (null? (query-rows conn "PRAGMA foreign_key_check")))
+        (fail "Planning database integrity validation failed.")))
     ;; Validate live consistency, not the size limits of backup exchange.
     (candidate-validate-live! conn)
-    (session conn (make-semaphore 1) #f #f 0 (make-reminder-session) held)))
+    (session conn (make-semaphore 1) #f #f 0 (make-reminder-session) held workspace device)))
 (define (with-session s proc)
   (call-with-semaphore (session-lock s)
     (lambda ()
@@ -104,13 +110,37 @@
 ;; Closed command vocabulary; transport adapters must translate typed DTOs
 ;; into these operations. No SQL, filesystem paths or arbitrary procedure
 ;; invocation accepted through this dispatcher.
+;;
+;; Every mutation runs in one transaction together with its revision
+;; capture, so a failed capture rolls the domain change back and a
+;; committed change always has its revision in the outbox.
 (define (planning-command! s command . args)
   (with-session s
     (lambda (conn)
+      (define ws (session-workspace s))
+      (define dev (session-device s))
+      (define (tx proc) (call-with-transaction conn proc))
+      (define (new-task! title plan project [time #f])
+        (tx (lambda ()
+              (define id (candidate-create-task! conn title plan #:project project #:due-time time))
+              (record-task! conn ws dev id)
+              id)))
+      (define (change-task! id proc)
+        (tx (lambda ()
+              (define result (proc))
+              (record-task-change! conn ws dev id)
+              result)))
+      (define (remove-task! id)
+        (tx (lambda ()
+              ;; Capture identity while the row still exists.
+              (when (candidate-plan conn id) (adopt-task! conn ws dev id))
+              (define result (candidate-delete-task! conn id))
+              (when result (tombstone-task! conn ws dev id))
+              result)))
       (case command
         [(create-task)
          (unless (= (length args) 3) (fail "Expected title, plan and project."))
-         (candidate-create-task! conn (car args) (cadr args) #:project (caddr args))]
+         (new-task! (car args) (cadr args) (caddr args))]
         [(quick-capture)
          (unless (and (= (length args) 1) (string? (car args)))
            (fail "Expected quick capture text."))
@@ -120,30 +150,90 @@
          ;; Inbox has no deadline. An explicitly supplied date is an
          ;; actionable deadline, not a start date. The existing create
          ;; transaction persists both the plan and reminder time.
-         (candidate-create-task! conn title
-           (if deadline (deadline-plan deadline)
-               (task-plan 'inbox #f #f 'none #f))
-           #:due-time time)]
-        [(set-plan) (apply candidate-set-plan! conn args)]
-        [(save-detail) (apply save-detail! conn args)]
-        [(move-task) (apply candidate-move-task! conn args)]
-        [(reorder) (apply reorder! conn args)]
+         (new-task! title
+                    (if deadline (deadline-plan deadline)
+                        (task-plan 'inbox #f #f 'none #f))
+                    #f time)]
+        [(set-plan)
+         (change-task! (car args) (lambda () (apply candidate-set-plan! conn args)))]
+        [(save-detail)
+         (change-task! (car args) (lambda () (apply save-task-detail! conn args)))]
+        [(move-task)
+         (change-task! (car args) (lambda () (apply candidate-move-task! conn args)))]
+        [(reorder)
+         (tx (lambda ()
+               (apply reorder! conn args)
+               (record-order! conn ws dev)
+               (hasheq 'ok #t)))]
+        [(toggle-focus)
+         (unless (= (length args) 2) (fail "Expected day and task ID."))
+         (tx (lambda ()
+               (define result (candidate-toggle-focus! conn (car args) (cadr args)))
+               (when (memq result '(added removed))
+                 (record-focus! conn ws dev (car args)))
+               result))]
         [(delete-task)
-         (define result (apply candidate-delete-task! conn args))
+         (define result (remove-task! (car args)))
          (when result (set-session-undo! s #f))
          result]
-        [(delete-with-undo) (apply delete-with-undo! s conn args)]
-        [(undo-delete) (apply undo-delete! s conn args)]
-        [(complete) (apply candidate-complete! conn args)]
-        [(reopen) (apply candidate-reopen! conn args)]
-        [(toggle-focus) (apply candidate-toggle-focus! conn args)]
+        [(delete-with-undo)
+         (unless (= (length args) 1) (fail "Expected task ID."))
+         (define id (car args))
+         (tx (lambda ()
+              (when (candidate-plan conn id) (adopt-task! conn ws dev id))
+              (define entity (task-entity conn id))
+              (when entity (tombstone-task! conn ws dev id))
+              (delete-with-undo! s conn id entity)))]
+        [(undo-delete)
+         (unless (= (length args) 1) (fail "Expected undo token."))
+         (tx (lambda ()
+              (define saved (session-undo s))
+              (define result (undo-delete! s conn (car args)))
+              (when (and (eq? result 'restored) saved (deleted-task-entity saved))
+                (resurrect-task! conn ws dev (vector-ref (deleted-task-task saved) 0) (deleted-task-entity saved)))
+              result))]
+        [(complete)
+         (unless (= (length args) 2) (fail "Expected task ID and day."))
+         (define id (car args))
+         (tx (lambda ()
+              (define successor (candidate-complete! conn id (cadr args)))
+              ;; A recurring task's new occurrence gets its own identity.
+              (when (and (exact-positive-integer? successor) (candidate-plan conn successor)
+                         (not (task-entity conn successor)))
+                (record-task! conn ws dev successor))
+              (record-task-change! conn ws dev id)
+              successor))]
+        [(reopen)
+         (change-task! (car args) (lambda () (apply candidate-reopen! conn args)))]
         [(create-project)
          (unless (= (length args) 2) (fail "Expected name and area."))
-         (candidate-create-project! conn (car args) #:area (cadr args))]
+         (tx (lambda ()
+              (define id (candidate-create-project! conn (car args) #:area (cadr args)))
+              (record-project! conn ws dev id)
+              id))]
         [(update-project)
          (unless (= (length args) 3) (fail "Expected ID, name and area."))
-         (candidate-update-project! conn (car args) (cadr args) #:area (caddr args))]
-        [(delete-project) (apply candidate-delete-project! conn args)]
+         (tx (lambda ()
+              (define id (car args))
+              (define attached (attached-task-ids conn id))
+              (candidate-update-project! conn id (cadr args) #:area (caddr args))
+              (record-project-change! conn ws dev id)
+              ;; Tasks keep their project; only the project value changed.
+              (for ([t (in-list attached)]) (record-task-change! conn ws dev t))
+              id))]
+        [(delete-project)
+         (unless (= (length args) 1) (fail "Expected project ID."))
+         (tx (lambda ()
+              (define id (car args))
+              ;; Ordinary project deletion detaches its tasks; each task
+              ;; gets its own revision so other devices apply the same change.
+              (define attached (attached-task-ids conn id))
+              (for ([t (in-list attached)]) (adopt-task! conn ws dev t))
+              (adopt-project! conn ws dev id)
+              (candidate-delete-project! conn id)
+              (for ([t (in-list attached)]) (record-task-change! conn ws dev t))
+              (tombstone-project! conn ws dev id)
+              id))]
         [(export-backup)
          (unless (null? args) (fail "Export accepts no arguments."))
          (candidate-export-v2 conn)]
@@ -153,68 +243,47 @@
          (unless (= (length args) 1) (fail "Expected confirmed backup payload."))
          (define p (car args))
          (unless (hash? p) (fail "Expected backup object."))
-         (candidate-restore-v2! conn p)
+         (tx (lambda ()
+              (candidate-restore-v2! conn p)
+              ;; A restored backup is a new identity space: every row gets
+              ;; a fresh identity and an initial revision.
+              (sync-reset! conn ws dev)))
          (set-session-undo! s #f)
-         (set-session-reminders! s (make-reminder-session))]
+         (set-session-reminders! s (make-reminder-session))
+         (hasheq 'ok #t)]
         [else (fail "Unknown planning command.")]))))
 
+;; Revision exchange for the host and the command line. Directory paths
+;; are accepted here, never through the wire dispatcher.
+(define (planning-sync-workspace s) (session-workspace s))
+(define (planning-sync-outbox s)
+  (with-session s (lambda (conn) (sync-outbox conn))))
+(define (planning-sync-state s)
+  (with-session s (lambda (conn) (sync-state conn (session-workspace s)))))
+(define (planning-sync-conflicts s)
+  (with-session s (lambda (conn) (sync-conflicts conn (session-workspace s)))))
+(define (planning-sync-import! s ops)
+  (with-session s (lambda (conn) (sync-import! conn (session-workspace s) (session-device s) ops))))
+(define (planning-sync-publish! s root)
+  (with-session s
+    (lambda (conn)
+      (for/sum ([op (in-list (sync-outbox conn))])
+        (publish-directory-revision! root (session-workspace s) op)
+        (sync-ack! conn (session-device s) (list (hash-ref op 'operation)))
+        1))))
+(define (planning-sync-receive! s root)
+  (with-session s
+    (lambda (conn)
+      (sync-import! conn (session-workspace s) (session-device s)
+                    (read-directory-revisions root (session-workspace s))))))
+(define (planning-sync-resolve! s kind entity expected chosen)
+  (with-session s
+    (lambda (conn) (sync-resolve! conn (session-workspace s) (session-device s) kind entity expected chosen))))
+
 ;; All editable fields commit together. Completion, creation timestamp and
-;; successor linkage are server-owned; clients cannot overwrite them.
-(define (decode-list raw)
-  (if (sql-null? raw) '() (string->jsexpr raw)))
-(define (detail conn id)
-  (define row
-    (query-maybe-row conn "SELECT t.id,t.list_id,t.text,t.notes,t.priority,t.tags,t.subtasks,t.url,t.due_time,t.created_at,t.completed,p.completed_on FROM tasks t JOIN task_plans p ON p.task_id=t.id WHERE t.id=?" id))
-  (unless row (fail "Task not found."))
-  (planning-detail id (opt (vector-ref row 1)) (vector-ref row 2)
-                   (opt (vector-ref row 3)) (or (opt (vector-ref row 4)) 0)
-                   (decode-list (vector-ref row 5))
-                   (for/list ([x (in-list (decode-list (vector-ref row 6)))])
-                     (subtask (hash-ref x 'text) (hash-ref x 'done)))
-                   (opt (vector-ref row 7)) (opt (vector-ref row 8))
-                   (vector-ref row 9) (= 1 (vector-ref row 10))
-                   (candidate-plan conn id) (opt (vector-ref row 11))))
+;; successor linkage are store-owned; clients cannot overwrite them.
 (define (planning-task-detail s id)
-  (with-session s (lambda (conn) (detail conn id))))
-(define (sql-opt v) (if v v sql-null))
-(define (save-detail! conn id title project plan notes priority tags subtasks url time)
-  (define text (validate-task-text! title))
-  (validate-plan! plan)
-  (validate-task-priority! priority)
-  (define clean-tags (validate-task-tags! tags))
-  (define clean-subs (validate-task-subtasks! subtasks))
-  (define clean-url (validate-task-url! url))
-  (unless (or (not notes) (string? notes)) (fail "Notes must be text."))
-  (unless (or (not time)
-              (and (string? time)
-                   (regexp-match? #px"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$" time)))
-    (fail "A reminder time requires valid HH:mm."))
-  (unless (or (not project) (exact-positive-integer? project))
-    (fail "Invalid project ID."))
-  (call-with-transaction conn
-    (lambda ()
-      (define previous (detail conn id))
-      ;; A time without a deadline is dormant. Permit an unchanged
-      ;; dormant value during unrelated detail edits, but never create a
-      ;; new time-only reminder or retain a time when the deadline is cleared.
-      (when (and time (not (task-plan-deadline plan))
-                 (not (and (not (task-plan-deadline (planning-detail-plan previous)))
-                           (equal? time (planning-detail-due-time previous)))))
-        (fail "A reminder time requires a deadline."))
-      (when (and project (not (query-maybe-value conn "SELECT id FROM lists WHERE id=?" project)))
-        (fail "Project not found."))
-      (query-exec conn "UPDATE tasks SET text=?,list_id=?,due_date=?,due_time=?,notes=?,priority=?,tags=?,subtasks=?,url=? WHERE id=?"
-                  text (sql-opt project) (sql-opt (task-plan-deadline plan))
-                  (sql-opt time) (sql-opt notes) priority
-                  (jsexpr->string clean-tags)
-                  (jsexpr->string (for/list ([x (in-list clean-subs)])
-                                    (hasheq 'text (subtask-text x) 'done (subtask-done x))))
-                  (sql-opt clean-url) id)
-      (query-exec conn "UPDATE task_plans SET schedule=?,start_date=?,deadline=?,recurrence=?,anchor=? WHERE task_id=?"
-                  (symbol->string (task-plan-schedule plan))
-                  (sql-opt (task-plan-start plan)) (sql-opt (task-plan-deadline plan))
-                  (symbol->string (task-plan-recurrence plan)) (sql-opt (task-plan-anchor plan)) id)
-      (detail conn id))))
+  (with-session s (lambda (conn) (task-detail conn id))))
 
 ;; Search globally, including completed history; literal substring matching
 ;; means "%" and "_" are not interpreted as SQL wildcards. Use the same
@@ -241,7 +310,7 @@
 ;; Single last deletion, scoped to this session. Copy the exact SQL rows,
 ;; including completion and successor IDs; never restore a whole backup
 ;; over subsequent edits. Delete and restore are individually atomic.
-(define (delete-with-undo! s conn id)
+(define (delete-with-undo! s conn id entity)
   (define token (add1 (session-serial s)))
   (define saved
     (call-with-transaction conn
@@ -255,7 +324,7 @@
                (query-exec conn "DELETE FROM daily_focus WHERE task_id=?" id)
                (query-exec conn "DELETE FROM task_plans WHERE task_id=?" id)
                (query-exec conn "DELETE FROM tasks WHERE id=?" id)
-               (deleted-task token task plan focus rank))))))
+               (deleted-task token task plan focus rank entity))))))
   (when saved
     (set-session-serial! s token)
     (set-session-undo! s saved))
@@ -309,7 +378,7 @@
       (void))))
 
 ;; Reuse the existing product reminder policy rather than fork eligibility
-;; and delivery lifecycle for V6. Wire callers use a single clock sample.
+;; and delivery lifecycle. Wire callers use a single clock sample.
 (define (planning-reminders! s startup?
                             #:now-date [day (local-date-string)]
                             #:now-time [time (local-time-string)])
@@ -331,7 +400,3 @@
   (with-session s
     (lambda (_)
       (reminder-session-acknowledge! (session-reminders s) token phase))))
-
-;; Trusted capture adapter, not a product session or RPC.
-(module+ sync-capture
-  (provide detail save-detail!))
