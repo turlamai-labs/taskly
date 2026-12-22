@@ -3,7 +3,7 @@
 ;; Private experimental SQLite revision journal. Neither this database nor
 ;; the current V6 database is copied to a synchronization directory.
 (require db json racket/file racket/path racket/list
-         "errors.rkt" "sync-task-revisions.rkt")
+         "errors.rkt" "sync-revisions.rkt")
 (provide create-sync-journal! open-sync-journal close-sync-journal!
          sync-journal-state sync-journal-append! sync-journal-import!
          sync-journal-outbox sync-journal-ack! sync-journal-workspace)
@@ -69,7 +69,7 @@
       (fail "Synchronization journal operation identity mismatch."))
     op))
 (define (state conn workspace)
-  (reconcile-task-revisions workspace (read-revisions conn)))
+  (reconcile-revisions workspace (read-revisions conn)))
 
 (define (open-sync-journal path workspace device)
   (check-identity workspace device)
@@ -125,7 +125,7 @@
   (unless (list? ops) (bad "Expected synchronization revision list."))
   (define incoming (map normalize ops))
      (define existing (read-revisions conn))
-     (define result (reconcile-task-revisions workspace (append existing incoming)))
+     (define result (reconcile-revisions workspace (append existing incoming)))
      (define known (make-hash))
      (for ([op (in-list existing)]) (hash-set! known (operation-id op) #t))
      (define pending (map operation-id (hash-ref result 'pending)))
