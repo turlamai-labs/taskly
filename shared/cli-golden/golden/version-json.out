@@ -1,6 +1,0 @@
-{
-  "version": "{{version}}",
-  "channel": "stable",
-  "platform": "{{platform}}",
-  "architecture": "{{architecture}}"
-}

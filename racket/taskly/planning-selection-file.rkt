@@ -1,5 +1,5 @@
 #lang racket/base
-;; Private host-owned selection metadata, never a database or V5 config.
+;; Private host-owned selection metadata, never a database or app config.
 (require json racket/file racket/path "errors.rkt")
 (provide read-planning-selection write-planning-selection!)
 (define (fail msg) (raise-taskly 'validation 2 msg))

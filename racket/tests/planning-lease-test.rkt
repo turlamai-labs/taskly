@@ -1,10 +1,10 @@
 #lang racket/base
-(require rackunit racket/file racket/path racket/runtime-path racket/system racket/list
+(require db rackunit racket/file racket/path racket/runtime-path racket/system racket/list
          "../taskly/planning-lease.rkt" "../taskly/errors.rkt"
          "../taskly/planning-session.rkt" "../taskly/planning-snapshot-file.rkt"
-         "../taskly/db.rkt" "../taskly/planning.rkt"
+         "../taskly/planning-snapshot-file.rkt" "../taskly/planning.rkt"
          "../taskly/planning-manager.rkt" "../taskly/planning-selection-file.rkt"
-         json "../taskly/cli.rkt" "../taskly/paths.rkt")
+         racket/string json "../taskly/planning-cli.rkt" "../taskly/paths.rkt")
 (define-runtime-path lease-module "../taskly/planning-lease.rkt")
 (define-runtime-path errors-module "../taskly/errors.rkt")
 (define root (make-temporary-file "taskly-lease-~a" 'directory))
@@ -50,13 +50,16 @@
    (check-equal? (file->bytes path) before)
    ;; The lease must be held for the SQLite session's entire lifetime.
    (define database (build-path root "prepared.sqlite"))
-   (define legacy (build-path root "legacy.sqlite"))
+   (define foreign (build-path root "foreign.sqlite"))
    (prepare-empty-v6! database)
-   (close-taskly-db (create-taskly-db legacy))
-   (define legacy-before (file->bytes legacy))
-   (check-exn exn:fail:taskly? (lambda () (open-planning-session legacy #:lease-root locks)))
-   (check-equal? (child-attempt legacy locks) 0)
-   (check-equal? (file->bytes legacy) legacy-before)
+   (prepare-empty-v6! foreign)
+   (let ([conn (sqlite3-connect #:database foreign #:mode 'read/write)])
+     (dynamic-wind (lambda () (query-exec conn "PRAGMA user_version = 5"))
+                   void (lambda () (disconnect conn))))
+   (define foreign-before (file->bytes foreign))
+   (check-exn exn:fail:taskly? (lambda () (open-planning-session foreign #:lease-root locks)))
+   (check-equal? (child-attempt foreign locks) 0)
+   (check-equal? (file->bytes foreign) foreign-before)
    ;; Offline opening must take the lease before journal preflight, and
    ;; release it even when a journal causes refusal. Never open SQLite or
    ;; remove a sidecar in either failure path.
@@ -121,7 +124,7 @@
        (check-equal? (child-attempt next-db locks) 4)
        (check-exn database-error? (lambda () (planning-manager-select! m generation next-db)))
        (check-exn database-error?
-                  (lambda () (planning-manager-prepare-copy! m generation 'recover next-db recovered)))
+                  (lambda () (planning-manager-recover! m generation next-db recovered)))
        (check-false (file-exists? recovered))
        (check-equal? (planning-manager-state m) first)
        (check-equal? (file->bytes metadata) saved)
@@ -131,9 +134,9 @@
        (planning-manager-close! blocker)
        (check-equal? (child-attempt next-db locks) 0)
        ;; A failed publication must release its source lease too.
-       (check-exn exn:fail? (lambda () (planning-manager-prepare-copy! m generation 'recover next-db database)))
+       (check-exn exn:fail? (lambda () (planning-manager-recover! m generation next-db database)))
        (check-equal? (child-attempt next-db locks) 0)
-       (check-equal? (planning-manager-prepare-copy! m generation 'recover next-db recovered) recovered)
+       (check-equal? (planning-manager-recover! m generation next-db recovered) recovered)
        (check-true (file-exists? recovered))
        (check-equal? (child-attempt next-db locks) 0)
        (check-equal? (planning-manager-state m) first)
@@ -164,24 +167,33 @@
                    (environment-variables-copy (current-environment-variables))])
      (putenv "TASKLY_E2E" "1")
      (putenv "TASKLY_PLANNING_LEASE_ROOT" (path->string locks))
+     ;; The CLI reports failures as a JSON object on stderr with exit 4.
+     ;; args: ("planning" METHOD ARG... "--db|--selection" PATH)
      (define (run args)
        (define out (open-output-string))
        (define err (open-output-string))
-       (define code (parameterize ([current-output-port out] [current-error-port err])
-                      (run-cli args)))
+       (define flag (or (index-of args "--db") (index-of args "--selection")))
+       (define code
+         (parameterize ([current-output-port out] [current-error-port err])
+           (with-handlers ([exn:fail:taskly?
+                            (lambda (e)
+                              (write-json (hasheq 'exitCode (exn:fail:taskly-exit-code e)
+                                                  'message (exn-message e))
+                                          (current-error-port))
+                              (exn:fail:taskly-exit-code e))])
+             (run-planning-cli (take (cdr args) (- flag 1))
+                               (hasheq (string->symbol (substring (list-ref args flag) 2))
+                                       (list-ref args (+ flag 1)))))))
        (list code (get-output-string out) (get-output-string err)))
      (define raw (path->string next-db))
      (define query "{\"day\":\"2026-12-07\",\"view\":\"all\",\"project\":null}")
      (define target (build-path root "cli-export.sqlite"))
+     (define recovered (build-path root "cli-recovered.sqlite"))
      (define commands
        (list (list "planning" "snapshot" query "--db" raw)
              (list "planning" "snapshot" query "--selection" (path->string metadata))
              (list "planning" "export" (path->string target) "--db" raw)
-             (list "list" "--json" "--db" raw)
-             (list "lists" "--json" "--db" raw)
-             (list "search" "Held" "--db" raw)
-             (list "add" "Held" "--db" raw)
-             (list "planning" "recover" raw "--db" (path->string target))))
+             (list "planning" "recover" raw "--db" (path->string recovered))))
      (define owner (make-planning-manager #:lease-root locks))
      (dynamic-wind void
        (lambda ()
@@ -191,13 +203,13 @@
            (define result (run args))
            (check-equal? (car result) 4 (caddr result))
            (check-equal? (hash-ref (string->jsexpr (caddr result)) 'exitCode) 4))
-         (check-equal? (cadr (run (list "list" "--json" "--db" raw))) "[]\n")
          (check-false (file-exists? target))
          (check-equal? (file->bytes metadata) before))
        (lambda () (planning-manager-close! owner)))
-     (for ([args (in-list (take commands 7))])
+     (for ([args (in-list commands)])
        (define result (run args))
        (check-equal? (car result) 0 (caddr result))
        (check-equal? (child-attempt next-db locks) 0))
-     (check-true (file-exists? target))))
+     (check-true (file-exists? target))
+     (check-true (file-exists? recovered))))
  (lambda () (delete-directory/files root)))

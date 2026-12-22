@@ -1,11 +1,10 @@
 #lang racket/base
-(require rackunit racket/file
-         "../taskly/paths.rkt" "../taskly/config.rkt"
+(require db rackunit racket/file
+         "../taskly/paths.rkt"
          "../taskly/planning-selection-file.rkt"
          "../taskly/planning-startup.rkt"
          "../taskly/planning-manager.rkt"
-         "../taskly/planning-snapshot-file.rkt"
-         "../taskly/db.rkt")
+         "../taskly/planning-snapshot-file.rkt")
 
 (define root (make-temporary-file "taskly-startup-~a" 'directory))
 (dynamic-wind
@@ -14,8 +13,6 @@
    (parameterize ([current-taskly-home root])
      (define metadata (build-path root "selection.json"))
      (define dir (taskly-directory))
-     (define legacy (default-database-path))
-     (define custom (build-path root "old database.sqlite"))
      (define missing (build-path root "missing.sqlite"))
      (define selected (build-path root "chosen.sqlite"))
      (define (discover) (discover-planning-startup metadata))
@@ -24,32 +21,20 @@
      (define (write-file path value)
        (call-with-output-file path #:exists 'truncate/replace
          (lambda (out) (display value out))))
-     (expect 'fresh legacy)
+     ;; No selection record: first run. Nothing is created or remembered.
+     (expect 'fresh #f)
      (check-false (directory-exists? dir))
      (check-false (file-exists? metadata))
      (make-directory* dir)
-     (write-file legacy "legacy placeholder")
-     (expect 'legacy-present legacy)
-     ;; Do not fall back to an existing default when a remembered file
-     ;; has been moved. Both historic configuration spellings count.
-     (write-config! (hash "last-db-path" (path->string missing)))
-     (expect 'legacy-missing missing)
-     (write-config! (hash "last-db-path" "" "last_db_path" (path->string custom)))
-     (write-file custom "custom placeholder")
-     (expect 'legacy-present custom)
      (write-file selected "chosen placeholder")
      (write-planning-selection! metadata selected)
      (define saved (file->bytes metadata))
-     (define config-bytes (file->bytes (config-file-path)))
      (expect 'selection-present selected)
      (delete-file selected)
      (expect 'selection-missing selected)
      (make-directory selected)
      (expect 'selection-invalid #f)
      (check-equal? (file->bytes metadata) saved)
-     (check-equal? (file->bytes (config-file-path)) config-bytes)
-     (check-equal? (file->string custom) "custom placeholder")
-     (check-equal? (file->string legacy) "legacy placeholder")
      (write-file metadata "not JSON")
      (expect 'selection-invalid #f)
      (check-equal? (file->string metadata) "not JSON")
@@ -57,9 +42,6 @@
      (make-directory metadata)
      (expect 'selection-invalid #f)
      (delete-directory metadata)
-     (delete-file (config-file-path))
-     (make-directory (config-file-path))
-     (expect 'legacy-invalid #f)
      (check-false (file-exists? missing))))
  (lambda () (delete-directory/files root)))
 
@@ -72,7 +54,7 @@
      (define metadata (build-path activation-root "selection.json"))
      (define locks (build-path activation-root "locks"))
      (define selected (build-path activation-root "selected.sqlite"))
-     (define legacy (default-database-path))
+     (define foreign (build-path activation-root "foreign.sqlite"))
      (define m (make-planning-manager #:selection-file metadata #:lease-root locks))
      (define blocker (make-planning-manager #:lease-root locks))
      (define (startup) (planning-manager-startup! m))
@@ -91,23 +73,24 @@
         (check-false (directory-exists? (taskly-directory)))
         (check-false (directory-exists? locks))
         (make-directory* (taskly-directory))
-        (close-taskly-db (create-taskly-db legacy))
-        (define legacy-bytes (file->bytes legacy))
-        (expect 'legacy-present 0)
-        (unbound?)
-        (check-false (directory-exists? locks))
         (write-file metadata "invalid metadata")
         (expect 'selection-invalid 0)
         (unbound?)
         (check-equal? (file->string metadata) "invalid metadata")
         (delete-file metadata)
-        ;; A selected V5 file is not permission to activate or migrate.
-        (write-planning-selection! metadata legacy)
-        (define v5-selection (file->bytes metadata))
+        ;; A selected file that is not a planning database is not
+        ;; permission to activate or change it.
+        (prepare-empty-v6! foreign)
+        (let ([conn (sqlite3-connect #:database foreign #:mode 'read/write)])
+          (dynamic-wind (lambda () (query-exec conn "PRAGMA user_version = 5"))
+                        void (lambda () (disconnect conn))))
+        (define foreign-bytes (file->bytes foreign))
+        (write-planning-selection! metadata foreign)
+        (define foreign-selection (file->bytes metadata))
         (expect 'selection-unavailable 0)
         (unbound?)
-        (check-equal? (file->bytes metadata) v5-selection)
-        (check-equal? (file->bytes legacy) legacy-bytes)
+        (check-equal? (file->bytes metadata) foreign-selection)
+        (check-equal? (file->bytes foreign) foreign-bytes)
         (prepare-empty-v6! selected)
         (write-planning-selection! metadata selected)
         ;; Keep noncanonical but valid formatting, proving restore never
@@ -140,7 +123,7 @@
         (unbound?)
         (check-false (file-exists? selected))
         (check-equal? (file->bytes metadata) saved)
-        (check-equal? (file->bytes legacy) legacy-bytes)
+        (check-equal? (file->bytes foreign) foreign-bytes)
         (check-false (file-exists? (config-file-path))))
       (lambda () (planning-manager-close! blocker) (planning-manager-close! m)))))
  (lambda () (delete-directory/files activation-root)))

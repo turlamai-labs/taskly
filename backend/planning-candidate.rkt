@@ -6,7 +6,7 @@
          "../racket/taskly/planning-lease.rkt")
 (provide make-planning-candidate candidate-dispatch! candidate-close!
          candidate-enter-exclusive!
-         candidate-export-snapshot! candidate-prepare-copy!
+         candidate-export-snapshot! candidate-recover!
          candidate-select! candidate-copy-check! candidate-prepare-new!)
 (struct candidate (manager selection-file lease-root exclusive?) #:mutable)
 (define (make-planning-candidate) (candidate #f #f #f #f))
@@ -117,8 +117,8 @@
                   (hash-has-key? args 'generation) (hash-has-key? args 'payload)
                   (hash? (hash-ref args 'payload)))
        (error 'planning "Expected planning generation and payload."))
-     ;; Legacy development status may bind a file; exclusive startup
-     ;; activates explicitly. Commands never bind a file themselves.
+     ;; Development status may bind a file; exclusive startup activates
+     ;; explicitly. Commands never bind a file themselves.
      (unless (and m
                   (let ([active (planning-selection-path (planning-manager-state m))])
                     (and active (or (not path) (equal? path active)))))
@@ -170,8 +170,8 @@
 (define (candidate-copy-check! c generation)
   (planning-manager-select! (copy-manager c) generation)
   #t)
-(define (candidate-prepare-copy! c generation kind source target)
-  (planning-manager-prepare-copy! (copy-manager c) generation kind source target))
+(define (candidate-recover! c generation source target)
+  (planning-manager-recover! (copy-manager c) generation source target))
 
 ;; A new file is prepared under the persistent-selection manager only.
 ;; The pre-dialog check and final publication share the same generation.

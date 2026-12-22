@@ -20,7 +20,7 @@ concurrency:
 env:
   GLAZE_PIN: 9b42a5880b28a8ff84d991fa7967d2d931f5b4e6
 
-# Executable acceptance for the glaze rewrite (issue #141): verify.rkt boots
+# Executable acceptance: the verify scripts boot
 # the REAL packaged-shape app (thin host + web UI + in-process engine) in a
 # real window on every platform and asserts the product journeys verdict by
 # verdict, with screenshots as evidence. Slice 5 extends the journey set and

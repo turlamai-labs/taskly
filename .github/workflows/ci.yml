@@ -46,13 +46,12 @@ jobs:
       - name: Reject obsolete desktop framework dependencies
         run: python3 scripts/check-desktop-framework.py
       # Generated surfaces are do-not-edit: regenerate and require a clean
-      # diff, so a schema/i18n change can never ship a stale rpc.ts/i18n.ts.
-      - name: Generated RPC types and web i18n are fresh
+      # diff, so a schema change can never ship a stale rpc.ts.
+      - name: Generated RPC types are fresh
         run: |
           set -euo pipefail
           python3 scripts/gen-rpc-types.py
-          python3 scripts/gen-web-i18n.py
-          git diff --exit-code -- packages/core/src/rpc.ts apps/desktop/src/i18n.ts
+          git diff --exit-code -- packages/core/src/rpc.ts
       - name: RPC surface gate (Glaze routes and generated client)
         run: python3 scripts/check-rpc-surface.py
 
@@ -71,10 +70,8 @@ jobs:
         run: node --test design/prototype/planning-rules.test.cjs
       - name: Planning workspace generation isolation
         run: node --experimental-strip-types --test packages/core/tests/planning-generation.test.mjs
-      - name: Planning startup ownership contract
+      - name: Planning startup contract
         run: node --experimental-strip-types --test packages/core/tests/planning-startup.test.mjs
-      - name: Quick capture single submission contract
-        run: node --experimental-strip-types --test apps/desktop/tests/capture-flow.test.mjs
       - name: Planning workspace refresh queue
         run: node --experimental-strip-types --test apps/desktop/tests/planning-refresh.test.mjs
       - name: Planning recovery presentation
@@ -87,7 +84,7 @@ jobs:
         run: pnpm build
 
   core:
-    name: Racket core (engine contract tests, unchanged)
+    name: Racket core (planning store, CLI and updater tests)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -105,10 +102,6 @@ jobs:
         run: python3 scripts/check-desktop-framework.py --installed
       - name: Core contract tests
         run: raco test racket/
-      # Golden CLI suite: byte-identical stdout/stderr/exit codes
-      # against shared/cli-golden/, run through the system-racket CLI shim.
-      - name: Golden CLI suite
-        run: python3 shared/cli-golden/runner.py --binary scripts/taskly-cli.sh
 
   backend:
     name: Glaze adapter (${{ matrix.os }} compile + tests)

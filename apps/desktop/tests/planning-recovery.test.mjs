@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { recoveryPresentation } from '../src/planning-recovery.ts';
 test('every inactive outcome recommends only explicit recovery',()=>{
-  const cases={'fresh':'new','legacy-present':'upgrade','legacy-missing':'select','legacy-invalid':'select','selection-missing':'select','selection-unavailable':'select','selection-invalid':'retry','unavailable':'retry'};
+  const cases={'fresh':'new','selection-missing':'select','selection-unavailable':'select','selection-invalid':'retry','unavailable':'retry'};
   for(const [mode,action] of Object.entries(cases)){
     const result=recoveryPresentation(mode);
     assert.equal(result.action,action);

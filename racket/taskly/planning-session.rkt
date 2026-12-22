@@ -4,12 +4,9 @@
 (require db json racket/file racket/path racket/list racket/vector racket/match
          "planning.rkt" "planning-store.rkt" "planning-backup.rkt"
          "planning-snapshot-file.rkt" "planning-lease.rkt" "date-parser.rkt"
-         "reminder.rkt" "errors.rkt" "clock.rkt" "validation.rkt" "model.rkt" racket/string
-         (only-in "db.rkt" taskly-db db-task-by-id db-list-by-id))
+         "reminder.rkt" "errors.rkt" "clock.rkt" "validation.rkt" "model.rkt" racket/string)
 (provide open-planning-session close-planning-session!
          planning-export-snapshot!
-         planning-legacy-transition! planning-legacy-edit! planning-legacy-project!
-         planning-legacy-read
          planning-command! planning-snapshot
          (struct-out planning-row) (struct-out planning-state)
          (struct-out planning-detail) planning-task-detail planning-search planning-reminders! planning-reminder-ack!)
@@ -31,9 +28,8 @@
       (offline-fail "Close the database and resolve its journals before offline planning access."))))
 (define (open-planning-session path #:read-only? [read-only? #f]
                                #:lease-root [lease-root #f] #:offline? [offline? #f])
-  ;; No implicit creation or migration: caller explicitly prepares a
-  ;; separate candidate first. Never open the active v5 database here.
-  (unless (file-exists? path) (fail "Planning candidate does not exist."))
+  ;; No implicit creation: the caller prepares a new database explicitly.
+  (unless (file-exists? path) (fail "Planning database does not exist."))
   (when (and offline? (not lease-root))
     (offline-fail "Offline planning requires a database lease."))
   (define held (and lease-root (acquire-planning-lease! path lease-root)))
@@ -47,18 +43,18 @@
     (when offline? (assert-offline-file (path->complete-path path)))
     (set! conn (sqlite3-connect #:database path #:mode (if read-only? 'read-only 'read/write)))
     (unless (= (query-value conn "PRAGMA user_version") 6)
-      (fail "Planning session requires a prepared v6 candidate."))
+      (fail "Planning session requires a planning database."))
     (query-exec conn "PRAGMA foreign_keys=ON")
     (unless (= (query-value conn "PRAGMA foreign_keys") 1)
       (fail "Foreign keys could not be enabled."))
-    ;; Read-only consumers must never run checkpoint DDL. Require an
-    ;; already complete V6 database and verify physical consistency.
+    ;; Read-only consumers must never run schema DDL. Require an already
+    ;; complete database and verify physical consistency.
     (if read-only?
         (unless (and (equal? (query-list conn "PRAGMA integrity_check") '("ok"))
                      (null? (query-rows conn "PRAGMA foreign_key_check")))
           (fail "Planning database integrity validation failed."))
-        ;; Additive, unreleased V6 checkpoint upgrade; never alters V5.
-        (migrate-planning-candidate! conn))
+        ;; Databases written by 0.3.0 may lack the later additive tables.
+        (ensure-planning-schema! conn))
     ;; Validate live consistency, not the size limits of backup exchange.
     (candidate-validate-live! conn)
     (session conn (make-semaphore 1) #f #f 0 (make-reminder-session) held)))
@@ -71,96 +67,6 @@
 ;; command dispatcher. The lock serializes export with task mutations.
 (define (planning-export-snapshot! s target)
   (with-session s (lambda (conn) (candidate-write-snapshot! conn target))))
-;; Trusted offline CLI adapter only. Hold the session lock across the
-;; legacy existence check, shared transaction and stored task projection.
-;; The taskly-db wrapper is used ONLY for the existing read query, never
-;; for V5 writes or initialization.
-;; Trusted CLI formatter adapter; caller owns a read-only session.
-;; The projection does not own or disconnect the underlying connection.
-(define (planning-legacy-read s proc)
-  (with-session s (lambda (conn) (proc (taskly-db conn #f)))))
-(define (planning-legacy-transition! s command id [day #f])
-  (unless (and (exact-integer? id) (<= 1 id 9007199254740991))
-    (fail "Expected positive JS-safe integer ID."))
-  (with-session s
-    (lambda (conn)
-      (define projection (taskly-db conn #f))
-      (case command
-        [(delete)
-         (define deleted? (candidate-delete-task! conn id))
-         (when deleted? (set-session-undo! s #f))
-         deleted?]
-        [(complete reopen)
-         (unless (db-task-by-id projection id)
-           (raise-taskly 'not-found 3 (format "Task not found: ~a" id)))
-         (case command
-           [(complete) (candidate-complete! conn id day)]
-           [(reopen)
-            (when (eq? (candidate-reopen! conn id) 'locked)
-              (fail "Recurring task history is locked after successor creation."))])
-         (db-task-by-id projection id)]
-        [else (fail "Unknown legacy planning transition.")]))))
-
-;; The trusted CLI parser constructs a legacy task-item using read-only
-;; projection queries under the session lock. Only the shared V6 create
-;; or save-detail transaction writes. No callback is exposed on the wire.
-(define (planning-legacy-edit! s id build)
-  (when id
-    (unless (and (exact-integer? id) (<= 1 id 9007199254740991))
-      (fail "Expected positive JS-safe integer ID.")))
-  (with-session s
-    (lambda (conn)
-      (define projection (taskly-db conn #f))
-      (define old (and id (db-task-by-id projection id)))
-      (when (and id (not old))
-        (raise-taskly 'not-found 3 (format "Task not found: ~a" id)))
-      (define draft (build projection old))
-      (define project (let ([p (task-item-list-id draft)]) (and (not (= p 0)) p)))
-      (define deadline (task-item-due-date draft))
-      (define result-id
-        (if id
-            (let* ([previous (detail conn id)]
-                   [plan (planning-detail-plan previous)]
-                   [next-plan
-                    (struct-copy task-plan plan
-                     [schedule (if (and deadline (memq (task-plan-schedule plan) '(inbox someday)))
-                                   'anytime (task-plan-schedule plan))]
-                     [deadline deadline])])
-              (save-detail! conn id (task-item-text draft) project next-plan
-                            (task-item-notes draft)
-                            (planning-detail-priority previous)
-                            (planning-detail-tags previous)
-                            (planning-detail-subtasks previous)
-                            (planning-detail-url previous)
-                            (task-item-due-time draft))
-              id)
-            (candidate-create-task! conn (task-item-text draft)
-                                    (if (or deadline project)
-                                        (legacy-task-plan deadline)
-                                        (task-plan 'inbox #f #f 'none #f))
-                                    #:project project #:notes (task-item-notes draft)
-                                    #:due-time (task-item-due-time draft))))
-      (db-task-by-id projection result-id))))
-
-;; Trusted offline CLI project aliases. The GUI's ordinary project
-;; deletion retains its non-destructive detach semantics.
-(define (planning-legacy-project! s command . args)
-  (with-session s
-    (lambda (conn)
-      (case command
-        [(create)
-         (match-define (list name icon color) args)
-         (define id (candidate-create-project! conn name #:icon icon #:color color))
-         (db-list-by-id (taskly-db conn #f) id)]
-        [(delete)
-         (match-define (list id) args)
-         (unless (and (exact-integer? id) (<= 1 id 9007199254740991))
-           (fail "Expected positive JS-safe integer ID."))
-         (define deleted? (candidate-delete-project-with-tasks! conn id))
-         (when deleted? (set-session-undo! s #f))
-         deleted?]
-        [else (fail "Unknown legacy project action.")]))))
-
 (define (close-planning-session! s)
   (call-with-semaphore (session-lock s)
     (lambda ()
@@ -215,7 +121,7 @@
          ;; actionable deadline, not a start date. The existing create
          ;; transaction persists both the plan and reminder time.
          (candidate-create-task! conn title
-           (if deadline (legacy-task-plan deadline)
+           (if deadline (deadline-plan deadline)
                (task-plan 'inbox #f #f 'none #f))
            #:due-time time)]
         [(set-plan) (apply candidate-set-plan! conn args)]
@@ -247,8 +153,7 @@
          (unless (= (length args) 1) (fail "Expected confirmed backup payload."))
          (define p (car args))
          (unless (hash? p) (fail "Expected backup object."))
-         (candidate-restore-v2! conn
-           (if (equal? (hash-ref p 'version #f) 1) (legacy-backup->v2 p) p))
+         (candidate-restore-v2! conn p)
          (set-session-undo! s #f)
          (set-session-reminders! s (make-reminder-session))]
         [else (fail "Unknown planning command.")]))))
@@ -289,10 +194,9 @@
   (call-with-transaction conn
     (lambda ()
       (define previous (detail conn id))
-      ;; V5 --clear-due intentionally preserved due_time. Permit an
-      ;; unchanged dormant legacy value during unrelated detail edits,
-      ;; but never create a new time-only reminder or retain a time when
-      ;; explicitly clearing an existing deadline.
+      ;; A time without a deadline is dormant. Permit an unchanged
+      ;; dormant value during unrelated detail edits, but never create a
+      ;; new time-only reminder or retain a time when the deadline is cleared.
       (when (and time (not (task-plan-deadline plan))
                  (not (and (not (task-plan-deadline (planning-detail-plan previous)))
                            (equal? time (planning-detail-due-time previous)))))
@@ -428,6 +332,6 @@
     (lambda (_)
       (reminder-session-acknowledge! (session-reminders s) token phase))))
 
-;; Trusted experimental capture adapter, not a product session or RPC.
+;; Trusted capture adapter, not a product session or RPC.
 (module+ sync-capture
   (provide detail save-detail!))

@@ -1,6 +1,6 @@
 #lang racket/base
 (require db rackunit racket/file
-         "../taskly/db.rkt" "../taskly/planning.rkt"
+         "../taskly/planning-snapshot-file.rkt" "../taskly/planning.rkt"
          "../taskly/planning-store.rkt" "../taskly/planning-session.rkt"
          "../taskly/planning-snapshot-file.rkt" "../taskly/errors.rkt")
 (define root (make-temporary-file "taskly-snapshot-test-~a" 'directory))
@@ -17,11 +17,11 @@
 (dynamic-wind
  void
  (lambda ()
-   (close-taskly-db (create-taskly-db source))
+   (prepare-empty-v6! source)
    (with-connection source
      (lambda (conn)
        (query-value conn "PRAGMA journal_mode=WAL")
-       (migrate-planning-candidate! conn)
+
        (define id (candidate-create-task! conn "Repeat" (task-plan 'dated day day 'weekly #f)))
        (define successor (candidate-complete! conn id day))
        (candidate-delete-task! conn successor)
@@ -29,11 +29,11 @@
    (define s (open-planning-session source))
    (dynamic-wind void
      (lambda ()
-       (define fresh (planning-command! s 'create-task "Committed before snapshot" (legacy-task-plan #f) 1))
+       (define fresh (planning-command! s 'create-task "Committed before snapshot" (deadline-plan #f) #f))
        (check-exn exn:fail:taskly? (lambda () (planning-command! s 'export-backup)))
        (check-equal? (planning-export-snapshot! s backup) backup)
        (check-exn exn:fail:taskly? (lambda () (planning-export-snapshot! s backup)))
-       (planning-command! s 'create-task "After snapshot" (legacy-task-plan #f) 1)
+       (planning-command! s 'create-task "After snapshot" (deadline-plan #f) #f)
        (define original-bytes (file->bytes backup))
        (check-equal? (recover-planning-snapshot! backup recovered) recovered)
        (check-equal? (file->bytes backup) original-bytes)
@@ -45,7 +45,7 @@
            (check-equal? (planning-detail-title (planning-task-detail restored fresh)) "Committed before snapshot")
            (check-exn exn:fail:taskly? (lambda () (planning-task-detail restored (add1 fresh))))
            (check-equal? (planning-command! restored 'complete 1 day) 2)
-           (check-true (> (planning-command! restored 'create-task "New" (legacy-task-plan #f) 1) fresh)))
+           (check-true (> (planning-command! restored 'create-task "New" (deadline-plan #f) #f) fresh)))
          (lambda () (close-planning-session! restored))))
      (lambda () (close-planning-session! s)))
    (copy-file backup bad)

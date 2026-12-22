@@ -15,10 +15,10 @@
 (struct subtask (text done) #:transparent)
 ;; priority: 0 none · 1 low · 2 medium · 3 high; tags: (listof string), each
 ;; non-empty ≤100 chars; subtasks: (listof subtask) in stored order; url: #f
-;; or a ≤2048-char string. Schema v5 (DATA-FORMAT.md).
+;; or a ≤2048-char string. Schema (DATA-FORMAT.md).
 (struct task-item (id list-id text due-date due-time completed created-at notes list-name priority tags subtasks url) #:transparent)
 
 (define default-list-name "工作")
 (define default-list-icon "📋")
-;; Signed ARGB 0xFF007AFF, matching DATA-FORMAT.md v5.
+;; Signed ARGB 0xFF007AFF, matching DATA-FORMAT.md.
 (define default-list-color -16745729)

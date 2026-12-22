@@ -1,20 +1,16 @@
 #lang racket/base
 (require db rackunit racket/file
          "../planning-candidate.rkt"
-         "offline-v5-fixture.rkt"
-         "../../racket/taskly/db.rkt"
+         "../../racket/taskly/planning-snapshot-file.rkt"
          "../../racket/taskly/planning-store.rkt"
          "../../racket/taskly/planning-snapshot-file.rkt"
-         "../../racket/taskly/cli.rkt" json)
+         racket/string racket/list json "../../racket/taskly/planning-cli.rkt" "../../racket/taskly/errors.rkt")
 (define root (make-temporary-file "taskly-candidate-host-~a" 'directory))
 (define path (build-path root "candidate.db"))
 (define other (build-path root "other.db"))
 (define c (make-planning-candidate))
 (define day "2026-12-03")
 (define plan (hasheq 'schedule "dated" 'start day 'deadline day 'recurrence "weekly" 'anchor 'null))
-(define (migrate path)
-  (define conn (sqlite3-connect #:database path #:mode 'read/write))
-  (dynamic-wind void (lambda () (migrate-planning-candidate! conn)) (lambda () (disconnect conn))))
 (define (bind)
   (hash-ref (candidate-dispatch! c "status" (hasheq)) 'generation))
 (define (call gen method payload)
@@ -31,9 +27,11 @@
    (check-exn exn:fail? (lambda () (create 0 "Disabled")))
    (check-false (file-exists? path))
    (putenv "TASKLY_E2E" "1")
-   (close-taskly-db (create-taskly-db path))
-   (check-exn exn:fail? bind)
-   (migrate path)
+    ;; A present file that is not a planning database cannot be bound.
+    (call-with-output-file path (lambda (out) (display "not a database" out)))
+    (check-exn exn:fail? bind)
+    (delete-file path)
+   (prepare-empty-v6! path)
    (check-exn exn:fail? (lambda () (create 0 "Unbound")))
    (define first (bind))
    (check-equal? (bind) first)
@@ -48,8 +46,7 @@
    (check-true (hash-ref (call second "detail" (hasheq 'id id)) 'completed))
    (check-exn exn:fail? (lambda () (call first "delete" (hasheq 'id id))))
    (check-exn exn:fail? (lambda () (call second "open" (hasheq 'path "other.db"))))
-   (close-taskly-db (create-taskly-db other))
-   (migrate other)
+   (prepare-empty-v6! other)
    (putenv "TASKLY_PLANNING_CANDIDATE" (path->string other))
    (check-exn exn:fail? (lambda () (call second "delete" (hasheq 'id id))))
    (define third (bind))
@@ -72,21 +69,15 @@
    (check-exn exn:fail? (lambda () (candidate-export-snapshot! c third backup)))
    (check-equal? (file->bytes backup) original)
    (define recovered (build-path root "recovered.sqlite"))
-   (define upgraded (build-path root "upgraded.sqlite"))
-   (define legacy (build-path root "legacy.sqlite"))
-   (create-offline-v5! legacy)
-   (define legacy-bytes (file->bytes legacy))
-   (check-exn exn:fail? (lambda () (candidate-prepare-copy! c second 'recover backup recovered)))
+   (check-exn exn:fail? (lambda () (candidate-recover! c second backup recovered)))
    (check-false (file-exists? recovered))
-   (check-exn exn:fail? (lambda () (candidate-prepare-copy! c third 'recover other recovered)))
+   (check-exn exn:fail? (lambda () (candidate-recover! c third other recovered)))
    (check-false (file-exists? recovered))
-   (check-equal? (candidate-prepare-copy! c third 'recover backup recovered) recovered)
+   (check-equal? (candidate-recover! c third backup recovered) recovered)
    (check-equal? (file->bytes backup) original)
    (define recovered-bytes (file->bytes recovered))
-   (check-exn exn:fail? (lambda () (candidate-prepare-copy! c third 'recover backup recovered)))
+   (check-exn exn:fail? (lambda () (candidate-recover! c third backup recovered)))
    (check-equal? (file->bytes recovered) recovered-bytes)
-   (check-equal? (candidate-prepare-copy! c third 'upgrade legacy upgraded) upgraded)
-   (check-equal? (file->bytes legacy) legacy-bytes)
    (check-equal? (bind) third)
    (check-equal? (hash-ref (call third "detail" (hasheq 'id id)) 'title) "Other database")
    (check-exn exn:fail? (lambda () (call third "export-snapshot" (hasheq 'path (path->string backup)))))
@@ -95,7 +86,7 @@
   (lambda () (candidate-close! c) (delete-directory/files root))))
 
 ;; A fresh adapter represents the next host lifetime. It must restore the
-;; explicitly persisted selection, never inherit the V5 default database.
+;; explicitly persisted selection, never inherit any default database.
 (parameterize ([current-environment-variables (environment-variables-copy (current-environment-variables))])
   (define dir (make-temporary-file "taskly-host-restore-~a" 'directory))
   (define db-path (build-path dir "selected.sqlite"))
@@ -114,8 +105,7 @@
       (putenv "TASKLY_PLANNING_CANDIDATE" "")
       (check-equal? (status first) (hasheq 'enabled #f))
       (check-false (file-exists? metadata))
-      (close-taskly-db (create-taskly-db db-path))
-      (migrate db-path)
+      (prepare-empty-v6! db-path)
       (putenv "TASKLY_PLANNING_CANDIDATE" (path->string db-path))
       (define generation (hash-ref (status first) 'generation))
       (define id (hash-ref (request first generation "create"
@@ -156,7 +146,7 @@
 (parameterize ([current-environment-variables (environment-variables-copy (current-environment-variables))])
   (define dir (make-temporary-file "taskly-native-selection-~a" 'directory))
   (define file (build-path dir "selection.json"))
-  (define legacy (build-path dir "legacy.sqlite"))
+  (define foreign (build-path dir "foreign.sqlite"))
   (define upgraded (build-path dir "upgraded.sqlite"))
   (define missing (build-path dir "missing.sqlite"))
   (define fresh (build-path dir "fresh.sqlite"))
@@ -188,12 +178,13 @@
           (check-equal? (query-value fresh-db "SELECT count(*) FROM lists") 0)
           (check-equal? (query-value fresh-db "SELECT count(*) FROM tasks") 0))
         (lambda () (disconnect fresh-db)))
-      (create-offline-v5! legacy)
+      ;; A text file is not a planning database and cannot be selected.
+      (call-with-output-file foreign (lambda (out) (display "not a database" out)))
       (check-true (candidate-copy-check! adapter 0))
-      (check-equal? (candidate-prepare-copy! adapter 0 'upgrade legacy upgraded) upgraded)
+      (check-equal? (candidate-recover! adapter 0 fresh upgraded) upgraded)
       (check-equal? (state) initial)
       (check-false (file-exists? file))
-      (check-exn exn:fail? (lambda () (candidate-select! adapter 0 legacy)))
+      (check-exn exn:fail? (lambda () (candidate-select! adapter 0 foreign)))
       (check-equal? (state) initial)
       (define selected (candidate-select! adapter 0 upgraded))
       (define gen (hash-ref selected 'generation))
@@ -216,7 +207,7 @@
       (check-false (hash-ref empty 'selected))
       (define replacement (build-path dir "replacement.sqlite"))
       (define g (hash-ref empty 'generation))
-      (candidate-prepare-copy! adapter g 'upgrade legacy replacement)
+      (candidate-recover! adapter g fresh replacement)
       (check-true (hash-ref (candidate-select! adapter g replacement) 'selected))
       (check-false (file-exists? missing))
       (putenv "TASKLY_E2E" "0")
@@ -225,7 +216,7 @@
     (lambda () (candidate-close! adapter) (delete-directory/files dir))))
 
 ;; Startup discovery is informational: no manager activation, path
-;; disclosure or fallback to the legacy file.
+;; disclosure or fallback to another file.
 (parameterize ([current-environment-variables (environment-variables-copy (current-environment-variables))])
   (define dir (make-temporary-file "taskly-startup-adapter-~a" 'directory))
   (define metadata (build-path dir "selection.json"))
@@ -239,7 +230,7 @@
      (define (discover) (candidate-dispatch! adapter "startup-status" (hasheq)))
      (define initial (candidate-dispatch! adapter "selection-status" (hasheq)))
      (check-exn exn:fail? (lambda () (candidate-dispatch! adapter "startup-status" (hasheq 'path "injected"))))
-     ;; Malformed metadata must dominate any legacy configuration.
+     ;; Malformed metadata must dominate any other configuration.
      (call-with-output-file metadata (lambda (out) (display "invalid" out)))
      (check-equal? (discover) (hasheq 'available #t 'mode "selection-invalid"))
      (check-equal? (candidate-dispatch! adapter "selection-status" (hasheq)) initial)
@@ -270,7 +261,15 @@
   (define (cli args)
     (define out (open-output-string))
     (define err (open-output-string))
-    (define code (parameterize ([current-output-port out] [current-error-port err]) (run-cli args)))
+    (define code
+      (parameterize ([current-output-port out] [current-error-port err])
+        (with-handlers ([exn:fail:taskly?
+                         (lambda (e)
+                           (write-json (hasheq 'exitCode (exn:fail:taskly-exit-code e))
+                                       (current-error-port))
+                           (exn:fail:taskly-exit-code e))])
+          ;; args: ("planning" METHOD JSON "--db" PATH)
+          (run-planning-cli (take (cdr args) 2) (hasheq 'db (list-ref args 4))))))
     (values code (get-output-string out) (get-output-string err)))
   (define query (jsexpr->string (hasheq 'day day 'view "all" 'project 'null)))
   (define (query-args path) (list "planning" "snapshot" query "--db" (path->string path)))

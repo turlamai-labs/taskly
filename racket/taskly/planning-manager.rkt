@@ -1,12 +1,12 @@
 #lang racket/base
-;; Host-owned V6 activation boundary. No browser-supplied paths or
-;; V5 configuration changes. One manager owns one active session.
+;; Host-owned activation boundary. No browser-supplied paths.
+;; One manager owns one active session.
 (require racket/file racket/path "planning-session.rkt" "planning-wire.rkt" "errors.rkt"
          "planning-selection-file.rkt" "planning-snapshot-file.rkt"
          "planning-lease.rkt" "planning-startup.rkt")
 (provide make-planning-manager planning-manager-state
          planning-manager-activate! planning-manager-restore! planning-manager-close! planning-manager-dispatch!
-         planning-manager-export-snapshot! planning-manager-prepare-copy!
+         planning-manager-export-snapshot! planning-manager-recover!
          planning-manager-select! planning-manager-prepare-new!
          planning-manager-startup!
          (struct-out planning-selection)
@@ -75,7 +75,7 @@
       (if path (activate-locked! m path #:restore? #t) (selection m)))))
 
 ;; Distinguish a present path from a successfully bound session. Discover
-;; and attempt restore under the same manager lock. No legacy database
+;; and attempt restore under the same manager lock. No other database
 ;; is opened here and no new database is created on any recovery outcome.
 (define (planning-manager-startup! m)
   (locked m
@@ -143,30 +143,25 @@
           (planning-export-snapshot! (manager-session m) target)
           #t))))
 
-;; Native-host-only: prepare an independent verified copy, never select
-;; it automatically. Both paths originate from the trusted host picker.
-(define (planning-manager-prepare-copy! m generation kind source target)
+;; Native-host-only: restore a snapshot into a new independent database,
+;; never select it automatically. Both paths originate from the host picker.
+(define (planning-manager-recover! m generation source target)
   (locked m
     (lambda ()
       (check-generation! m generation)
       (when (and (manager-session m) (file-exists? source)
                  (equal? (file-or-directory-identity source) (manager-identity m)))
         (fail "Close the source database before preparing a copy."))
-      (define operation
-        (case kind
-          [(recover) recover-planning-snapshot!]
-          [(upgrade) prepare-v6-copy!]
-          [else (fail "Unknown planning copy operation.")]))
-      ;; Copy operations read an existing source outside the active
-      ;; session. Keep the source lease until staged publication and
-      ;; verification finish. Destination publication remains no-replace.
+      ;; Recovery reads an existing source outside the active session.
+      ;; Keep the source lease until staged publication and verification
+      ;; finish. Destination publication remains no-replace.
       (define root (manager-lease-root m))
       (if root
           (let ([held (acquire-planning-lease! source root)])
             (dynamic-wind void
-                          (lambda () (operation source target))
+                          (lambda () (recover-planning-snapshot! source target))
                           (lambda () (release-planning-lease! held))))
-          (operation source target)))))
+          (recover-planning-snapshot! source target)))))
 
 ;; Trusted host-only first-run preparation. Recheck after a native save
 ;; picker; generation 0 is valid before the first active database.
