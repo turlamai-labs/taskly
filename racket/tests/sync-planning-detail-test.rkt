@@ -34,7 +34,7 @@
    (prepare-sync-directory! exchange w)
    (create-sync-planning! pa w a)
    (create-sync-planning! pb w b)
-   (define ia (cmd pa a 'create "Initial" inbox))
+   (define ia (cmd pa a 'create "Initial" inbox #f))
    (cmd pa a 'save ia draft)
    (check-equal? (draft-of (val pa a)) draft)
    (define created (hash-ref (val pa a) 'createdAt))
@@ -59,13 +59,13 @@
    (cmd pa a 'save ia (hash-set next 'priority 1))
    (cmd pb b 'save ib (hash-set next 'tags '("phone")))
    (pub pa a) (pub pb b) (recv pa a) (recv pb b)
-   (define conflict (car (hash-ref (state pa a) 'tasks)))
+   (define conflict (car (hash-ref (state pa a) 'entities)))
    (check-equal? (hash-ref conflict 'status) "conflict")
    (check-equal? (hash-ref (val pa a) 'priority) 1)
    (check-equal? (hash-ref (val pb b) 'tags) '("phone"))
    (define heads (hash-ref conflict 'heads))
    (define chosen (findf (lambda (op) (equal? (hash-ref (hash-ref op 'value) 'tags) '("phone"))) heads))
-   (sync-planning-resolve! pa w a (hash-ref conflict 'task)
+   (sync-planning-resolve! pa w a 'task (hash-ref conflict 'entity)
                            (map (lambda (op) (hash-ref op 'operation)) heads)
                            (hash-ref chosen 'operation))
    (pub pa a) (recv pb b)
@@ -89,7 +89,7 @@
    (check-equal? (out pa a) '())
    ;; Malformed remote detail must not enter history even if its parent is
    ;; unknown and would otherwise leave it pending.
-   (define current (car (hash-ref (car (hash-ref (state pa a) 'tasks)) 'heads)))
+   (define current (car (hash-ref (car (hash-ref (state pa a) 'entities)) 'heads)))
    (define malformed
      (hash-set (hash-set (hash-set (hash-set current 'device b)
                                    'operation "ffffffffffffffffffffffffffffffff")

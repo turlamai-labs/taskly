@@ -3,7 +3,7 @@
 ;; Experimental local-directory transport for the common revision journal.
 ;; A file provider transports immutable JSON files, never SQLite or its WAL.
 (require json racket/file racket/path racket/list
-         "errors.rkt" "sync-journal.rkt" "sync-task-revisions.rkt")
+         "errors.rkt" "sync-journal.rkt" "sync-revisions.rkt")
 (provide prepare-sync-directory! sync-directory-publish! sync-directory-receive!)
 
 (define max-revision-bytes (* 1024 1024))
@@ -44,7 +44,7 @@
     (bad "Synchronization filename does not match its revision."))
   ;; A single revision may have unknown parents; the journal performs
   ;; graph validation against its complete history on import.
-  (reconcile-task-revisions workspace (list op))
+  (reconcile-revisions workspace (list op))
   op)
 (define (read-revision path workspace id)
   (unless (and (file-exists? path) (not (link-exists? path))

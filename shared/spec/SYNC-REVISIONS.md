@@ -4,17 +4,19 @@ Status: experimental host-neutral core for #213, not an external or
 persistent wire-format commitment. Current V6 runtime and data schema remain
 unchanged. Both Directory and Server will use this logical behavior.
 
-The first reducer accepts a finite set of immutable JSON task revisions from
-one workspace. Each has exactly version (1), workspace, task, operation,
-device, parents and value. IDs are 32 lowercase hexadecimal characters;
-parents are a sorted unique list of operation IDs. A null value is a retained
-deletion tombstone; an object is a complete logical task revision. The
-future V6 adapter must allocate persistent identities and validate full
-business records before application. No public import path accepts this
-payload today.
+The first reducer accepts a finite set of immutable JSON entity
+revisions from one workspace. An entity is a task or a project; each
+revision has exactly version (1), kind ("task" or "project"), workspace,
+entity, operation, device, parents and value. IDs are 32 lowercase
+hexadecimal characters; parents are a sorted unique list of operation
+IDs that must belong to the same kind and entity. A null value is a
+retained deletion tombstone; an object is a complete logical entity
+revision. The V6 adapter allocates persistent identities and validates
+full business records before application. No public import path accepts
+this payload today.
 
 Exact replays are idempotent. A reused operation ID with different content,
-malformed revision, foreign workspace, cross-task parent or known cycle
+malformed revision, foreign workspace, cross-entity parent or unknown kind or known cycle
 is rejected. A revision with missing or incomplete ancestry remains
 pending and cannot supersede a ready head. Ready revisions not referenced
 by any ready child are the heads. One live head is active, one tombstone
@@ -23,8 +25,8 @@ not an automatic deletion. Explicit resolution references all observed
 heads, and any other concurrent head remains visible. Ordering is by
 opaque IDs only for deterministic output, never as conflict priority.
 
-The reducer returns sorted tasks with all heads and sorted pending
-revisions. The same revision set yields the same result regardless of
+The reducer returns sorted entities (tasks, then projects) with all heads and
+sorted pending revisions. The same revision set yields the same result regardless of
 arrival order or retries; pending is not synchronized success. This
 whole-set reducer is the first executable model, not a scalable durable
 log: transactional outbox, history compaction, identity migration, domain
@@ -163,3 +165,33 @@ Test actual file exchange of all fields, clearing values, concurrent
 edits/resolution, no-op, invalid pending import and oversized rollback.
 Still experimental; no new public runtime, reminder delivery, project
 identity, recurrence, migration, security or provider qualification.
+
+## Project identity (experimental)
+
+Projects are a second entity kind in the same revision envelope. The
+experimental store keeps a separate project identity mapping (local row
+to global project ID and head); create, rename/area change and delete are
+captured as project revisions with the same one-transaction rule as
+tasks. A project value is the canonical name, icon, signed ARGB color,
+area name (or null) and creation timestamp. Area names are shared
+strings, not synchronized entities.
+
+A task value names its project by that global ID or null. The local
+integer project ID never travels; each device resolves the global ID to
+its own project row. Ordinary project deletion detaches tasks: the
+deleting device emits a task revision (project null) for every attached
+synchronized task besides the project tombstone, so other devices apply
+the same detachment instead of rejecting the import as an out-of-band
+change. A received tombstone deletes the local project through the
+existing domain function.
+
+A task revision may name a project this device has not yet received or
+has already deleted; the task is unassigned locally until the project
+arrives, and both sides of the out-of-band comparison drop such a
+reference. Projects are materialized before tasks in every import. A
+project whose name collides with a local project in the same area is
+kept as a revision but not materialized until the name is free; it never
+blocks the rest of the batch. Concurrent project edits are conflicts
+resolved with the same explicit head selection as tasks. Still
+experimental: no area identity, recurrence, ordering, migration, UI,
+security or provider qualification.

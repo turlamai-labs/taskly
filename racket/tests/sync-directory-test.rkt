@@ -10,7 +10,7 @@
 (define phone (id 3))
 (define task (id 4))
 (define (op n device parents value #:workspace [w workspace])
-  (hasheq 'version 1 'workspace w 'device device 'task task
+  (hasheq 'version 1 'kind "task" 'workspace w 'device device 'entity task
           'operation (id n) 'parents (map id parents) 'value value))
 (define origin (op 10 mac '() (hasheq 'title "Inbox")))
 (define a (op 11 mac '(10) (hasheq 'title "Computer edit")))
@@ -24,7 +24,7 @@
 (define (with-journal path device proc)
   (define j (open-sync-journal path workspace device))
   (dynamic-wind void (lambda () (proc j)) (lambda () (close-sync-journal! j))))
-(define (status j) (hash-ref (car (hash-ref (sync-journal-state j) 'tasks)) 'status))
+(define (status j) (hash-ref (car (hash-ref (sync-journal-state j) 'entities)) 'status))
 (define (write-op path value)
   (call-with-output-file path (lambda (out) (write-json value out))))
 (dynamic-wind
@@ -70,7 +70,7 @@
     path-b phone
     (lambda (j)
       (check-equal? (sync-directory-receive! j exchange)
-                    (hasheq 'tasks '() 'pending (list a)))
+                    (hasheq 'entities '() 'pending (list a)))
       (check-equal? (sync-journal-outbox j) '())))
    (rename-file-or-directory held (file 10))
    (with-journal
