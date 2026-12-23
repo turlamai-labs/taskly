@@ -133,6 +133,7 @@ jobs:
           # --installer runs glaze's native installer chain; the test -f
           # gates turn a silent toolchain degradation into a hard failure.
           raco glaze build \
+          --cli racket/taskly/planning-cli.rkt \
             --entry backend/main.rkt \
             --name Taskly \
             --version "$VERSION" \
@@ -292,6 +293,7 @@ jobs:
         if: env.MACOS_SIGNING_CONFIGURED == 'true'
         run: |
           raco glaze build \
+          --cli racket/taskly/planning-cli.rkt \
             --entry backend/main.rkt \
             --name Taskly \
             --version "$VERSION" \
@@ -303,6 +305,7 @@ jobs:
         if: env.MACOS_SIGNING_CONFIGURED != 'true' && env.IS_TAG_RELEASE != 'true'
         run: |
           raco glaze build \
+          --cli racket/taskly/planning-cli.rkt \
             --entry backend/main.rkt \
             --name Taskly \
             --version "$VERSION" \
@@ -436,6 +439,7 @@ jobs:
           # now uninstalls that product first; user data under ~/.taskly is
           # not part of either package and stays.
           raco glaze build \
+          --cli racket/taskly/planning-cli.rkt \
             --entry backend/main.rkt \
             --name Taskly \
             --version "$VERSION" \
