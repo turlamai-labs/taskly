@@ -5,6 +5,50 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-23
+
+0.4.0 could not open a database written by Taskly 0.1–0.3 and, without a
+selection record, showed only the first-run page: an upgrading user saw
+an empty "Welcome" screen with no way back to their tasks.
+
+### Fixed
+- The web UI loads the design tokens again. 0.4.0 dropped the stylesheet
+  that imported `design/prototype/shared.css`, so every surface rendered
+  without its colors: dialogs were transparent and had no scrim, the
+  sidebar, selection, hover and dark theme were missing. `planning.ts`
+  now imports `shared.css` directly.
+- Databases written by 0.1–0.3 are discovered again. Without a selection
+  record the start page reads the path remembered in `config.ini`
+  (`last-db-path`) or the old default location and shows
+  发现旧版数据库 / Previous database found with an upgrade action
+  instead of a bare first run. Preference writes keep the remembered path.
+- **Upgrade previous database** writes a new, verified copy in the current
+  format and leaves the original untouched. The copy keeps every list and
+  task column, each deadline (as an "anytime" plan), notes, tags, subtasks
+  and the ID counters, receives a fresh revision identity space and an
+  initial revision per row. The source is copied together with its
+  write-ahead log before it is read, so a crashed 0.2 writer cannot block
+  the upgrade. Available in the Database dialog, the start page and the
+  command line (`planning upgrade OLD.sqlite --db NEW.sqlite`).
+- A 0.3.0 database (`user_version 6`) is upgraded the same way; 0.4.0
+  refused it outright.
+- Only documented inconsistencies are repaired during an upgrade:
+  fractional-second creation timestamps are rounded down to whole
+  seconds, a task whose list had been deleted becomes unassigned, a
+  reminder time without a deadline is dropped (it never fired and the
+  revision format has no dormant value), and a completed task keeps no
+  completion day when the old engine recorded none. An impossible
+  deadline refuses the whole upgrade before any file is written.
+- Synchronization accepts a completed task without a completion day
+  (as an upgraded copy contains) and no longer invents one when applying
+  it on another device; the revision format previously had no
+  representation for such a task.
+- `Prune safely merged topic branches` workflow no longer fails at startup.
+### Changed
+- DATA-FORMAT §2, PRODUCT-SPEC, CLI-SPEC and both user guides describe
+  the upgrade copy; the earlier "no migration path" statement is
+  replaced by the rules above.
+
 ## [0.4.0] - 2026-12-22
 
 ### Removed

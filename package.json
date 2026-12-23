@@ -1,6 +1,6 @@
 {
   "name": "taskly",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "Taskly — one Racket engine, one web UI in native glaze hosts (macOS / Windows / Linux).",
   "scripts": {
