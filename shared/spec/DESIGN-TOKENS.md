@@ -170,7 +170,7 @@ UI imports both unchanged, so every surface follows in the same commit.
 
 | Host | Colors | Theme switching | Geometry/type |
 |---|---|---|---|
-| glaze web UI — `apps/desktop/src/style.css` `@import`s `design/prototype/shared.css` + `database-flow.css` | the prototype's semantic custom properties, verbatim | `prefers-color-scheme` + persisted `data-theme` override applied before first paint (`src/theme.ts`) | prototype geometry verbatim (sidebar 280, search 30, quick-add 36/r10, detail layer per §Anchored task detail layer) |
+| glaze web UI — `apps/desktop/src/planning.ts` imports `design/prototype/shared.css` + `planning.css` | the prototype's semantic custom properties, verbatim | `prefers-color-scheme` + persisted `data-taskly-theme` override applied by `src/planning-preferences.ts` | prototype geometry verbatim (sidebar 280, search 30, quick-add 36/r10, detail layer per §Anchored task detail layer) |
 
 Tile glyphs stay monochrome (emoji catalog from `shared/emoji.json`, rendered
 as text glyphs in the web list tiles).

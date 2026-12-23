@@ -22,8 +22,8 @@ README's honest gaps).
   glaze host, issue #141; the pre-rewrite 1280×880 native value retired).
   No OS menu bar: app-level actions live in the tray menu, the settings
   dialog and keyboard (§8). Main split: sidebar + task pane per the
-  prototype CSS single source (`design/prototype/`, imported by
-  `apps/desktop/src/style.css`).
+  prototype CSS single source (`design/prototype/`: `shared.css` tokens
+  and `planning.css` layout, imported by `apps/desktop/src/planning.ts`).
 - Status bar shows a persistent line (search term > view description >
   list name; `Database Not Connected` when closed). Transient messages
   (task added, switched list…) revert to persistent after 3 s.
@@ -63,6 +63,14 @@ the backup format live in DATA-FORMAT (§7 keys, §9 backup).
   original file; the host reopens only after the core verifies the picked
   file is a Taskly database. Retry re-attempts the recorded path (e.g.
   after the disk was reconnected).
+- **Upgrade gate.** Without a recorded database, a database written by
+  Taskly 0.1–0.3 is still discovered: the path remembered in
+  `config.ini` (`last-db-path`) or the old default location
+  `~/.taskly/tasks.db`. The gate offers 升级旧版数据库 / Upgrade previous
+  database and explains that a new copy is written and the original kept.
+  The upgrade never opens the original writable, works even when a
+  crashed 0.2 writer left its write-ahead log behind, validates the
+  result and leaves switching to the normal open step (DATA-FORMAT §2).
 - **Create (exclusive, atomic).** Requires an explicitly chosen folder and
   an entered database name (§10 validation). The core creates
   `<folder>/taskly.sqlite` only when the target does not exist; an existing
@@ -493,7 +501,7 @@ line. The interactive review surface is `design/prototype/planning.html`.
 - Areas organize projects, projects organize tasks. A task may have no project; tags remain orthogonal. Do not require hierarchical organization to capture a task. Project rename and area reassignment preserve IDs; duplicate names in the same area are rejected. Removing a project requires explicit confirmation and detaches its tasks without deleting them or altering dates/completion. Manual reorder operates only on the visible unfinished group, preserving unrelated task positions; priority sorting is a presentation choice. Quick schedule actions modify the detail draft only until Save.
 - Recurrence is a separate rule: daily, weekly or monthly on scheduled civil dates. Completion retains a logbook occurrence and creates exactly one next occurrence in a transaction. Skip missed dates to the next future start. Monthly clamps to the valid calendar day and retains the original anchor across short months. Deadline offset follows the occurrence; reopening a completed recurring occurrence needs an explicit transactional decision rather than silently duplicating its successor. The app blocks reopening such an occurrence. Custom intervals and end rules need their own contract and tests.
 - Apple compact-width navigation uses Inbox/Today/Upcoming/Browse, with projects, remaining smart views and settings available in Browse; regular-width iPad and Mac use a sidebar. Native layout follows size class, Dynamic Type and platform conventions; Glaze shares the same semantic behavior. Both use existing color tokens and progressive disclosure, accessible focus, and visible errors. Prototype detail uses explicit Save/Cancel for the planning draft; product implementation must reconcile this with existing per-field autosave before changing current behavior.
-- There is no migration from older databases and no import of older backups: there are no users of them. No raw WAL synchronization; multi-device sync is a separate design (SYNC-REVISIONS.md). No new mobile platform claim until device and store acceptance.
+- Databases written by 0.1–0.3 are upgraded only into a separate copy (DATA-FORMAT §2); the original is never modified and no in-place migration exists. There is no import of older backup files. No raw WAL synchronization; multi-device sync is a separate design (SYNC-REVISIONS.md). No new mobile platform claim until device and store acceptance.
 
 Acceptance design cases: capture without classification; triage into a project; today/start vs deadline; overdue across midnight; deferred task rescheduled; future grouping; completed logbook; recurring completion exactly once; monthly boundary/leap-year and original anchor; delete/undo; cancel draft and validation error; light/dark, compact/regular layouts, keyboard/touch/VoiceOver, offline restart; first-run database creation, snapshot export and recovery. Prototype fixture evidence is not runtime evidence.
 
@@ -541,8 +549,9 @@ Human-first, calm personal planning is the primary loop; no team chat, enterpris
   stored value. Closing the main window without a live tray quits.
 - Real-window acceptance: `verify-planning-exclusive.rkt` (external change
   while an editor is open, draft preserved on cancel, refresh afterwards)
-  and `verify-planning-recovery.rkt` (malformed selection, first run,
-  capture, snapshot export, refusal to overwrite, recovery to a new file,
-  stale generation refused). Both use an isolated temporary home and the
+  and `verify-planning-recovery.rkt` (malformed selection, previous
+  database offered, first run, capture, snapshot export, refusal to
+  overwrite, recovery and 0.1–0.3 upgrade to a new file, stale generation
+  refused). Both use an isolated temporary home and the
   host-gated `#e2e` harness; normal pages are inert. OS hotkey delivery and
   installed login launch remain manual qualification gates.
