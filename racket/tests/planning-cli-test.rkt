@@ -3,7 +3,8 @@
          "../taskly/paths.rkt" "../taskly/errors.rkt"
          "../taskly/planning-cli.rkt"
          "../taskly/planning-snapshot-file.rkt"
-         "../taskly/planning-selection-file.rkt")
+         "../taskly/planning-selection-file.rkt"
+         "legacy-database-fixture.rkt")
 
 (define root (make-temporary-file "taskly-cli-~a" 'directory))
 ;; The CLI reports failures as a JSON object on stderr with the Taskly
@@ -66,6 +67,18 @@
                    (hasheq 'status "prepared"))
      (check-true (file-exists? recovered))
      (reject 4 (list "recover" (path->string missing)) (db missing))
+     ;; Databases written by 0.1–0.3 upgrade into a separate copy.
+     (define legacy (build-path root "legacy.sqlite"))
+     (define upgraded (build-path root "upgraded.sqlite"))
+     (create-legacy-database! legacy)
+     (check-equal? (ok (list "upgrade" (path->string legacy)) (db upgraded))
+                   (hasheq 'status "prepared"))
+     (check-true (file-exists? upgraded))
+     (check-equal? (map (lambda (t) (hash-ref t 'id)) (hash-ref (ok (list "snapshot" query) (db upgraded)) 'tasks))
+                   '(42 43 44))
+     ;; A current database is not an upgrade candidate.
+     (reject 4 (list "upgrade" (path->string first)) (db (build-path root "never.sqlite")))
+     (check-false (file-exists? (build-path root "never.sqlite")))
      ;; A file that is not a planning database is never adopted.
      (prepare-empty-database! foreign)
      (let ([conn (sqlite3-connect #:database foreign #:mode 'read/write)])

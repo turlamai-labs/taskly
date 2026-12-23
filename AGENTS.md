@@ -102,7 +102,7 @@ requirement、放宽断言或用 CLI 代替 GUI 行为来让变更变绿；requi
 ## 实现路由（agent 按任务读真源）
 
 - **实现界面**：以 `design/prototype/planning.html` 为准——对照 HTML/CSS/JS 与实物截图验收，不依赖散文复述。行为拿不准时以 `shared/spec/PRODUCT-SPEC.md` §13 为准，不要从 JS 反推契约。
-- **Token/几何值**：唯一真源 = `design/prototype/shared.css`；web UI 经 `apps/desktop/src/style.css` 的 `@import` 单源引用。改值 = 只改 shared.css。
+- **Token/几何值**：唯一真源 = `design/prototype/shared.css`；web UI 由 `apps/desktop/src/planning.ts` 直接 `import` `shared.css` + `planning.css` 单源引用。改值 = 只改 shared.css。
 - **行为契约**：`shared/spec/PRODUCT-SPEC.md` §13（规划产品）与 §6 场景表；视觉语义 = `shared/spec/DESIGN-TOKENS.md`。
 - **动共享层**（spec/prototype/scripts/taskly-acceptance.rktd）先 issue 声明，契约与实现同 commit 落账。
 

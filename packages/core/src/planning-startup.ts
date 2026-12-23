@@ -3,7 +3,7 @@ import type { PlanningPost } from './planning-generation';
 
 const modes = [
   'active', 'selection-unavailable', 'selection-missing', 'selection-invalid',
-  'fresh',
+  'legacy-present', 'legacy-missing', 'legacy-invalid', 'fresh',
 ] as const;
 export type PlanningActivationMode = typeof modes[number];
 export type PlanningActivation = Readonly<{

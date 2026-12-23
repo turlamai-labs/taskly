@@ -6,7 +6,7 @@
          "planning-lease.rkt" "planning-startup.rkt")
 (provide make-planning-manager planning-manager-state
          planning-manager-activate! planning-manager-restore! planning-manager-close! planning-manager-dispatch!
-         planning-manager-export-snapshot! planning-manager-recover!
+         planning-manager-export-snapshot! planning-manager-prepare-copy!
          planning-manager-select! planning-manager-prepare-new!
          planning-manager-startup!
          (struct-out planning-selection)
@@ -143,25 +143,32 @@
           (planning-export-snapshot! (manager-session m) target)
           #t))))
 
-;; Native-host-only: restore a snapshot into a new independent database,
-;; never select it automatically. Both paths originate from the host picker.
-(define (planning-manager-recover! m generation source target)
+;; Native-host-only: prepare an independent verified copy, never select
+;; it automatically. `recover` copies a snapshot; `upgrade` converts a
+;; database written by Taskly 0.1–0.3. Both paths originate from the
+;; trusted host picker.
+(define (planning-manager-prepare-copy! m generation kind source target)
   (locked m
     (lambda ()
       (check-generation! m generation)
       (when (and (manager-session m) (file-exists? source)
                  (equal? (file-or-directory-identity source) (manager-identity m)))
         (fail "Close the source database before preparing a copy."))
-      ;; Recovery reads an existing source outside the active session.
-      ;; Keep the source lease until staged publication and verification
-      ;; finish. Destination publication remains no-replace.
+      (define operation
+        (case kind
+          [(recover) recover-planning-snapshot!]
+          [(upgrade) prepare-upgraded-copy!]
+          [else (fail "Unknown planning copy operation.")]))
+      ;; Copy operations read an existing source outside the active
+      ;; session. Keep the source lease until staged publication and
+      ;; verification finish. Destination publication remains no-replace.
       (define root (manager-lease-root m))
       (if root
           (let ([held (acquire-planning-lease! source root)])
             (dynamic-wind void
-                          (lambda () (recover-planning-snapshot! source target))
+                          (lambda () (operation source target))
                           (lambda () (release-planning-lease! held))))
-          (recover-planning-snapshot! source target)))))
+          (operation source target)))))
 
 ;; Trusted host-only first-run preparation. Recheck after a native save
 ;; picker; generation 0 is valid before the first active database.

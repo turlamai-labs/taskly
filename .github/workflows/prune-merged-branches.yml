@@ -1,14 +1,14 @@
 # Branch hygiene for taskly only. Uses GitHub's per-repository token;
 # cannot delete branches in a different repository. Deliberately conservative.
+#
+# Runs after every push to main (which is where merged PR heads land) and on
+# demand. `pull_request_target` is no longer used: GitHub blocks it by default
+# in public repositories since December 2026, so those runs never started.
 name: Prune safely merged topic branches
 
 on:
   push:
     branches: [main]
-    paths:
-      - .github/workflows/prune-merged-branches.yml
-  pull_request_target:
-    types: [closed]
   workflow_dispatch:
 
 permissions:
@@ -17,7 +17,6 @@ permissions:
 
 jobs:
   merged-only:
-    if: github.event_name != 'pull_request_target' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     steps:
       - name: Prune confirmed merged-PR or provably ancestor-only topic heads

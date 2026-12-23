@@ -117,6 +117,19 @@ export async function runRecoveryE2E(day:string,api?:PlanningCandidateClient){
         get<HTMLButtonElement>('#databaseGateRetry').click();
         return;
       }
+      stage='legacy';
+      // A 0.1–0.3 installation is offered an upgrade copy before anything
+      // else; the offer itself creates nothing.
+      if(mode==='legacy-present'&&!seen(gate.reports,'legacy-clear')){
+        assert(!!document.querySelector('#databaseGateOpen'),'Previous database offer missing');
+        assert(!document.querySelector('.planning-shell,#planningCapture'),'Previous offer activated a database');
+        await openDialog('#databaseGateOpen');
+        assert(!get<HTMLButtonElement>('#dbUpgrade').disabled,'Upgrade disabled');
+        await report('legacy-ready',true,'previous database offered for upgrade');
+        await waitSignal('legacy-clear');
+        get<HTMLButtonElement>('#databaseGateRetry').click();
+        return;
+      }
       stage='fresh';
       assert(mode==='fresh','Expected fresh startup after external repair');
       await openDialog('#databaseGateOpen');
@@ -153,6 +166,8 @@ export async function runRecoveryE2E(day:string,api?:PlanningCandidateClient){
     await step('export','#dbExport','exported');
     await step('collision','#dbExport','error');
     await step('restore','#dbRecover','prepared');
+    // A database written by 0.1–0.3 becomes a separate copy the same way.
+    await step('upgrade','#dbUpgrade','prepared');
     get<HTMLButtonElement>('#databaseDone').click();
     await until(()=>!get<HTMLDialogElement>('#databaseDialog').open&&idle(),'dialog closed');
     await addTask(day,api,later);

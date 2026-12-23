@@ -17,7 +17,7 @@
 (provide get_setting set_setting app_info check_updates start_download update_state
          start-business-worker! product-worker? on-worker/param
          planning-candidate/json close-planning-candidate!
-         planning-candidate-export! planning-candidate-recover!
+         planning-candidate-export! planning-candidate-prepare-copy!
          planning-candidate-select! planning-candidate-copy-check!
          planning-candidate-prepare-new!
          set-planning-change-handler!)
@@ -185,8 +185,8 @@
 
 (define (planning-candidate-export! generation [target #f])
   (on-worker/param (lambda () (candidate-export-snapshot! candidate generation target))))
-(define (planning-candidate-recover! generation source target)
-  (on-worker/param (lambda () (candidate-recover! candidate generation source target))))
+(define (planning-candidate-prepare-copy! generation kind source target)
+  (on-worker/param (lambda () (candidate-prepare-copy! candidate generation kind source target))))
 (define (planning-candidate-select! generation [target #f])
   (on-worker/param (lambda () (candidate-select! candidate generation target))))
 (define (planning-candidate-copy-check! generation)

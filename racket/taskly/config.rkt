@@ -62,7 +62,11 @@
      (for ([key (in-list '("language" "global-quick-add"
                            "theme" "close-to-tray" "last-update-check"
                            "rollout-bucket" "install-flavor"
-                           "auto-check-updates"))])
+                           "auto-check-updates"
+                           ;; Remembered by 0.1–0.3; kept so startup can
+                           ;; still offer the upgrade copy after a
+                           ;; preference write.
+                           "last-db-path"))])
        (define value (config-ref config key #f))
        (when value
          (fprintf out "~a = ~a\n" key value))))))

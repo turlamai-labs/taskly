@@ -1,5 +1,8 @@
 // Candidate-only workspace. Real Racket state, no local demo fallback.
 import { createPlanningCandidate, planningSelection, planningStartup, onEngineChanged, type PlanningCandidateClient, type Plan, type PlanningView, type PlanningSnapshot, type PlanningRow, type PlanningDetail, type DetailDraft } from '@taskly/core';
+// Design tokens (colors, dark theme, focus rings) come from the shared
+// prototype stylesheet; planning.css only layers layout on top of them.
+import '../../../design/prototype/shared.css';
 import '../../../design/prototype/planning.css';
 import { createRefreshQueue } from './planning-refresh';
 import { createDatabaseDialog } from './planning-database';
@@ -37,7 +40,7 @@ export async function bootPlanning():Promise<void>{
     if(info.action!=='retry'){
       const preferred=info.action;
       const dialog=createDatabaseDialog();
-      const open=button(preferred==='new'?tr('创建新数据库','Create new database'):tr('管理数据库','Manage database'),()=>void dialog.open(preferred),'primary-action');
+      const open=button(preferred==='new'?tr('创建新数据库','Create new database'):preferred==='upgrade'?tr('升级旧版数据库','Upgrade previous database'):tr('管理数据库','Manage database'),()=>void dialog.open(preferred),'primary-action');
       open.id='databaseGateOpen';gate.append(open);document.body.append(dialog.element);
       manage=()=>void dialog.open();
     }

@@ -27,7 +27,7 @@ test('planning activation returns the exact validated immutable generation', asy
 });
 
 test('all recovery outcomes are reported as they are', async () => {
-  for (const mode of ['selection-unavailable', 'selection-missing', 'selection-invalid', 'fresh']) {
+  for (const mode of ['selection-unavailable', 'selection-missing', 'selection-invalid', 'legacy-present', 'legacy-missing', 'legacy-invalid', 'fresh']) {
     const { client, calls } = fixture({ mode, generation: 0 });
     assert.deepEqual(await client.activate(), { mode, generation: 0 });
     assert.equal(calls.length, 1);

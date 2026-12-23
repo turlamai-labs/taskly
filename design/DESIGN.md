@@ -1,6 +1,6 @@
 # Taskly DESIGN.md — 设计流程路由
 
-视觉契约单一真源：**[shared/spec/DESIGN-TOKENS.md](../shared/spec/DESIGN-TOKENS.md)**（语义色 × 明暗、几何与组件规范、漂移台账全部在那里，本文件不复制）。行为契约：[shared/spec/PRODUCT-SPEC.md](../shared/spec/PRODUCT-SPEC.md)。`apps/desktop/src/style.css` 以 `@import` 直接消费原型 CSS——不改引用方向（原 `Theme.swift` 引用随原生宿主退役）。
+视觉契约单一真源：**[shared/spec/DESIGN-TOKENS.md](../shared/spec/DESIGN-TOKENS.md)**（语义色 × 明暗、几何与组件规范、漂移台账全部在那里，本文件不复制）。行为契约：[shared/spec/PRODUCT-SPEC.md](../shared/spec/PRODUCT-SPEC.md)。`apps/desktop/src/planning.ts` 以 `import` 直接消费原型 CSS（`shared.css` + `planning.css`）——不改引用方向（原 `Theme.swift` 引用随原生宿主退役）。
 
 ## 流程（原型先行）
 

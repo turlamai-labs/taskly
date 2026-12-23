@@ -3,7 +3,7 @@
          "../planning-candidate.rkt"
          "../../racket/taskly/planning-snapshot-file.rkt"
          "../../racket/taskly/planning-store.rkt"
-         "../../racket/taskly/planning-snapshot-file.rkt"
+         "../../racket/tests/legacy-database-fixture.rkt"
          racket/string racket/list json "../../racket/taskly/planning-cli.rkt" "../../racket/taskly/errors.rkt")
 (define root (make-temporary-file "taskly-candidate-host-~a" 'directory))
 (define path (build-path root "candidate.db"))
@@ -69,14 +69,14 @@
    (check-exn exn:fail? (lambda () (candidate-export-snapshot! c third backup)))
    (check-equal? (file->bytes backup) original)
    (define recovered (build-path root "recovered.sqlite"))
-   (check-exn exn:fail? (lambda () (candidate-recover! c second backup recovered)))
+   (check-exn exn:fail? (lambda () (candidate-prepare-copy! c second 'recover backup recovered)))
    (check-false (file-exists? recovered))
-   (check-exn exn:fail? (lambda () (candidate-recover! c third other recovered)))
+   (check-exn exn:fail? (lambda () (candidate-prepare-copy! c third 'recover other recovered)))
    (check-false (file-exists? recovered))
-   (check-equal? (candidate-recover! c third backup recovered) recovered)
+   (check-equal? (candidate-prepare-copy! c third 'recover backup recovered) recovered)
    (check-equal? (file->bytes backup) original)
    (define recovered-bytes (file->bytes recovered))
-   (check-exn exn:fail? (lambda () (candidate-recover! c third backup recovered)))
+   (check-exn exn:fail? (lambda () (candidate-prepare-copy! c third 'recover backup recovered)))
    (check-equal? (file->bytes recovered) recovered-bytes)
    (check-equal? (bind) third)
    (check-equal? (hash-ref (call third "detail" (hasheq 'id id)) 'title) "Other database")
@@ -181,7 +181,25 @@
       ;; A text file is not a planning database and cannot be selected.
       (call-with-output-file foreign (lambda (out) (display "not a database" out)))
       (check-true (candidate-copy-check! adapter 0))
-      (check-equal? (candidate-recover! adapter 0 fresh upgraded) upgraded)
+      (check-equal? (candidate-prepare-copy! adapter 0 'recover fresh upgraded) upgraded)
+      ;; A database written by 0.1–0.3 is upgraded into a separate copy
+      ;; through the same host route; the source is untouched.
+      (define legacy (build-path dir "legacy.sqlite"))
+      (define legacy-copy (build-path dir "legacy-upgraded.sqlite"))
+      (create-legacy-database! legacy)
+      (define legacy-bytes (file->bytes legacy))
+      (check-exn exn:fail? (lambda () (candidate-prepare-copy! adapter 0 'unknown legacy legacy-copy)))
+      (check-false (file-exists? legacy-copy))
+      (check-equal? (candidate-prepare-copy! adapter 0 'upgrade legacy legacy-copy) legacy-copy)
+      (check-equal? (file->bytes legacy) legacy-bytes)
+      (define legacy-conn (sqlite3-connect #:database legacy-copy #:mode 'read-only))
+      (dynamic-wind void
+        (lambda ()
+          (check-equal? (query-value legacy-conn "PRAGMA user_version") 7)
+          (check-equal? (query-value legacy-conn "PRAGMA application_id") application-id)
+          (check-equal? (query-value legacy-conn "SELECT count(*) FROM tasks") 3)
+          (check-equal? (query-value legacy-conn "SELECT count(*) FROM sync_revisions") 4))
+        (lambda () (disconnect legacy-conn)))
       (check-equal? (state) initial)
       (check-false (file-exists? file))
       (check-exn exn:fail? (lambda () (candidate-select! adapter 0 foreign)))
@@ -207,7 +225,7 @@
       (check-false (hash-ref empty 'selected))
       (define replacement (build-path dir "replacement.sqlite"))
       (define g (hash-ref empty 'generation))
-      (candidate-recover! adapter g fresh replacement)
+      (candidate-prepare-copy! adapter g 'recover fresh replacement)
       (check-true (hash-ref (candidate-select! adapter g replacement) 'selected))
       (check-false (file-exists? missing))
       (putenv "TASKLY_E2E" "0")
@@ -339,3 +357,12 @@
      (candidate-close! adapter)
      (candidate-close! restored)
      (delete-directory/files dir))))
+;; The native picker receives the title as is. An unmatched clause yielded
+;; void for the English upgrade picker, which then failed before it opened
+;; (seen in 0.4.1 acceptance on Windows; the e2e gate stages picks instead).
+(for* ([kind (in-list '(recover upgrade))] [zh? (in-list '(#t #f))])
+  (define title (copy-source-title kind zh?))
+  (check-true (and (string? title) (> (string-length title) 0)) (format "~a zh=~a" kind zh?)))
+(check-true (regexp-match? #px"0[.]1–0[.]3" (copy-source-title 'upgrade #f)))
+(check-true (regexp-match? #px"旧版" (copy-source-title 'upgrade #t)))
+(check-true (regexp-match? #px"snapshot" (copy-source-title 'recover #f)))

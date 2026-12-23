@@ -9,6 +9,7 @@ directly from a checkout (or from the wrapper `scripts/taskly.cmd` /
 racket racket/taskly/planning-cli.rkt help
 racket racket/taskly/planning-cli.rkt init --db NEW.sqlite
 racket racket/taskly/planning-cli.rkt recover SNAPSHOT.sqlite --db NEW.sqlite
+racket racket/taskly/planning-cli.rkt upgrade OLD.sqlite --db NEW.sqlite
 racket racket/taskly/planning-cli.rkt export NEW.sqlite --db CURRENT.sqlite
 racket racket/taskly/planning-cli.rkt METHOD 'JSON_OBJECT' [--db PATH | --selection FILE]
 ```
@@ -31,8 +32,8 @@ racket racket/taskly/planning-cli.rkt METHOD 'JSON_OBJECT' [--db PATH | --select
 | The database named by a selection file | `--selection FILE` (planning methods only) |
 | The database the desktop app currently uses | neither flag; reads `~/.taskly/planning-selection.json` |
 
-`--db` and `--selection` together are a validation error. `init`, `recover`
-and `export` always need an explicit `--db`, because they create or copy a
+`--db` and `--selection` together are a validation error. `init`, `recover`,
+`upgrade` and `export` always need an explicit `--db`, because they create or copy a
 file rather than operate on the selected database.
 
 The CLI never changes the desktop selection or any preference.
@@ -64,11 +65,13 @@ Close the desktop app before running a command against its database.
 |---|---|---|
 | `init` | `--db NEW.sqlite` | creates an empty database; `{"status":"prepared"}` |
 | `recover` | `SOURCE.sqlite --db NEW.sqlite` | copies a verified snapshot into a new file; `{"status":"prepared"}` |
+| `upgrade` | `OLD.sqlite --db NEW.sqlite` | converts a database written by Taskly 0.1–0.3 into a new verified copy (DATA-FORMAT §2); `{"status":"prepared"}` |
 | `export` | `NEW.sqlite --db CURRENT.sqlite` | writes a verified standalone snapshot of `CURRENT`; `{"status":"exported"}` |
 
-`init` and `recover` never overwrite an existing destination. `export`
-opens the source read-only and never modifies it. A source that fails
-verification is rejected with exit code 4.
+`init`, `recover` and `upgrade` never overwrite an existing destination. `export`
+opens the source read-only and never modifies it. `upgrade` copies the source
+and its journals before reading, so a crashed 0.2 writer cannot block it. A
+source that fails verification is rejected with exit code 4.
 
 ## Planning methods
 

@@ -3,7 +3,8 @@
 ;; from the planning wire dispatcher.
 (require db racket/file racket/path
          "planning-backup.rkt" "planning-store.rkt" "sync.rkt" "errors.rkt")
-(provide candidate-write-snapshot! recover-planning-snapshot! prepare-empty-database!)
+(provide candidate-write-snapshot! recover-planning-snapshot! prepare-empty-database!
+         prepare-upgraded-copy!)
 
 (define (fail message) (raise-taskly 'database 4 message))
 (define (occupied? path)
@@ -87,3 +88,43 @@
     (lambda (conn)
       (verify! conn)
       (candidate-write-snapshot! conn target))))
+
+;; Upgrade a database written by Taskly 0.1–0.3 into a new verified copy.
+;; The source is never opened writable: it is copied together with its
+;; journals into a private directory, so committed write-ahead frames are
+;; replayed exactly as any reader would see them and stale journals from a
+;; crashed 0.2 writer cannot block the upgrade. The copy is migrated,
+;; given a fresh revision identity space and verified before publication.
+(define (prepare-upgraded-copy! source target
+                                #:workspace [workspace (new-sync-id)] #:device [device (new-sync-id)])
+  (define original (path->complete-path source))
+  (unless (file-exists? original) (fail "Previous database does not exist."))
+  (define dest (path->complete-path target))
+  (check-target! dest)
+  (define parent (path-only dest))
+  (unless (and parent (directory-exists? parent))
+    (fail "Snapshot destination directory does not exist."))
+  (define stage (make-temporary-file ".taskly-upgrade-~a" 'directory parent))
+  (dynamic-wind
+   void
+   (lambda ()
+     (define copy (build-path stage "source.sqlite"))
+     (copy-file original copy)
+     (for ([suffix (in-list '("-wal" "-journal"))])
+       (define sidecar (string-append (path->string original) suffix))
+       (when (file-exists? sidecar)
+         (copy-file sidecar (string-append (path->string copy) suffix))))
+     (define conn (sqlite3-connect #:database copy #:mode 'read/write))
+     (dynamic-wind
+      void
+      (lambda ()
+        (query-exec conn "PRAGMA foreign_keys=ON")
+        (upgrade-legacy-store! conn)
+        (call-with-transaction conn
+          (lambda () (initialize-sync-store! conn workspace device)))
+        ;; Every row receives an initial revision, as a restored backup does.
+        (sync-reset! conn workspace device)
+        (verify! conn)
+        (candidate-write-snapshot! conn dest))
+      (lambda () (disconnect conn))))
+   (lambda () (delete-directory/files stage))))
