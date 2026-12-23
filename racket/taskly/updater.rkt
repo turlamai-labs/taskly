@@ -43,6 +43,7 @@
          update-key-id
          update-public-key-b64
          default-update-base-url
+         github-update-base-url
          current-update-base-url
          installer-extension
          appimage-download-target
@@ -72,7 +73,16 @@
 ;; pins artifact URLs to the concrete tag; the manifest itself is always
 ;; fetched from the moving "latest" location. Tests parameterize this at
 ;; an unreachable local URL instead of touching the network.
+;;
+;; dl.jrtx.site is a Cloudflare worker in front of the GitHub release: the
+;; same signed manifest, served from a node that is reachable from mainland
+;; China. The edge is tried first and GitHub remains the fallback; nothing
+;; about trust changes, because the manifest signature and the artifact
+;; SHA-256 are verified whichever host delivered the bytes.
 (define default-update-base-url
+  "https://dl.jrtx.site/turlamai/taskly/releases/latest/download")
+
+(define github-update-base-url
   "https://github.com/turlamai/taskly/releases/latest/download")
 
 (define current-update-base-url (make-parameter #f))
@@ -301,9 +311,19 @@
           (state-set! 'phase "error")
           (state-set! 'message (exn-message e))
           (hasheq 'status "error" 'message (exn-message e)))])
-    (define instance (make-taskly-updater))
-    (set-box! updater-box instance)
-    (updater-check! instance)))
+    ;; With the production base, a check the edge cannot answer is repeated
+    ;; against GitHub. A test seam (or an explicit GitHub base) gets one attempt.
+    (with-handlers
+        ([exn:fail?
+          (lambda (e)
+            (unless (equal? (current-update-base-url) #f) (raise e))
+            (parameterize ([current-update-base-url github-update-base-url])
+              (define fallback (make-taskly-updater))
+              (set-box! updater-box fallback)
+              (updater-check! fallback)))])
+      (define instance (make-taskly-updater))
+      (set-box! updater-box instance)
+      (updater-check! instance))))
 
 ;; ---------- download ----------
 
