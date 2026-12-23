@@ -51,6 +51,10 @@ an empty "Welcome" screen with no way back to their tasks.
   English. The picker title was undefined in English, so the action failed
   with "internal error" before any dialog appeared; the Chinese title is
   now used in Chinese as well.
+- Choosing a file in any native dialog works again (open, create, restore,
+  upgrade, export). The pinned Glaze release failed after a file was
+  chosen and the page showed "internal error"; the pin now includes the
+  upstream dialog fix (glaze#256) and the Glaze main line as of 2026-12-23.
 ### Changed
 - DATA-FORMAT §2, PRODUCT-SPEC, CLI-SPEC and both user guides describe
   the upgrade copy; the earlier "no migration path" statement is

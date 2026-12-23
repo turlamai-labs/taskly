@@ -17,7 +17,7 @@ concurrency:
 # Same pins as ci.yml (scripts/check-dependency-pins.sh gates the alignment).
 # Glaze provides packaging and the compatible signed update lifecycle.
 env:
-  GLAZE_PIN: 9b42a5880b28a8ff84d991fa7967d2d931f5b4e6
+  GLAZE_PIN: 83ff935e3d3ed4a626253eb9d3784e74ec5d2d96
 jobs:
   validate:
     name: Validate release tag + signing key
