@@ -124,7 +124,7 @@
        (check-equal? (child-attempt next-db locks) 4)
        (check-exn database-error? (lambda () (planning-manager-select! m generation next-db)))
        (check-exn database-error?
-                  (lambda () (planning-manager-recover! m generation next-db recovered)))
+                  (lambda () (planning-manager-prepare-copy! m generation 'recover next-db recovered)))
        (check-false (file-exists? recovered))
        (check-equal? (planning-manager-state m) first)
        (check-equal? (file->bytes metadata) saved)
@@ -134,9 +134,9 @@
        (planning-manager-close! blocker)
        (check-equal? (child-attempt next-db locks) 0)
        ;; A failed publication must release its source lease too.
-       (check-exn exn:fail? (lambda () (planning-manager-recover! m generation next-db database)))
+       (check-exn exn:fail? (lambda () (planning-manager-prepare-copy! m generation 'recover next-db database)))
        (check-equal? (child-attempt next-db locks) 0)
-       (check-equal? (planning-manager-recover! m generation next-db recovered) recovered)
+       (check-equal? (planning-manager-prepare-copy! m generation 'recover next-db recovered) recovered)
        (check-true (file-exists? recovered))
        (check-equal? (child-attempt next-db locks) 0)
        (check-equal? (planning-manager-state m) first)

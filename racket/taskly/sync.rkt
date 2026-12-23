@@ -158,11 +158,16 @@
   (unless (and (shape? v task-keys)
                (timestamp? (hash-ref v 'createdAt))
                (boolean? (hash-ref v 'completed))
-               (if (hash-ref v 'completed) (civil-day? (hash-ref v 'completedOn)) (eq? (hash-ref v 'completedOn) 'null))
+               ;; A completed task may have no completion day: 0.2 never
+               ;; recorded one and the upgrade copy must not invent it.
+               (if (hash-ref v 'completed)
+                   (nullable-day? (hash-ref v 'completedOn))
+                   (eq? (hash-ref v 'completedOn) 'null))
                (or (eq? (hash-ref v 'successor) 'null) (sync-id? (hash-ref v 'successor))))
     (bad "Unsupported or invalid synchronized task detail."))
   (detail-arguments (lambda (_) #f) (value->draft v))
   (void))
+(define (nullable-day? v) (or (eq? v 'null) (civil-day? v)))
 (define (validate-list-value! kind v)
   (unless (and (shape? v (if (eq? kind 'focus) '(day tasks) '(tasks)))
                (list? (hash-ref v 'tasks)) (andmap sync-id? (hash-ref v 'tasks))
@@ -413,13 +418,19 @@
          (define id (if live? old-id (candidate-create-task! conn (hash-ref v 'title) plan)))
          (define old (task-detail conn id))
          (apply save-task-detail! conn id (detail-arguments (lambda (e) (local-project conn e)) (value->draft v)))
+         ;; No recorded completion day is 'null on both sides.
+         (define old-day (if (planning-detail-completed-on old) (planning-detail-completed-on old) 'null))
+         (define want-day (hash-ref v 'completedOn))
          (when (and (planning-detail-completed old)
                     (or (not (hash-ref v 'completed))
-                        (not (equal? (planning-detail-completed-on old) (hash-ref v 'completedOn)))))
+                        (not (equal? old-day want-day))))
            (candidate-reopen! conn id))
          (define generated #f)
          (when (and (hash-ref v 'completed) (not (planning-detail-completed old)))
-           (set! generated (candidate-complete! conn id (hash-ref v 'completedOn))))
+           (if (eq? want-day 'null)
+               ;; The sender never recorded a completion day; none is invented.
+               (query-exec conn "UPDATE tasks SET completed=1 WHERE id=?" id)
+               (set! generated (candidate-complete! conn id want-day))))
          ;; The successor is part of the revision. A locally generated
          ;; placeholder is discarded; the real successor is linked when its
          ;; own revision arrives.

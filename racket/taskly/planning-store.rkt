@@ -4,6 +4,7 @@
 ;; of the revision graph that sync.rkt maintains in the same database.
 (require db racket/match racket/string json "planning.rkt" "errors.rkt" "clock.rkt" "validation.rkt" "model.rkt")
 (provide create-planning-schema! application-id require-store!
+         upgrade-legacy-store! legacy-store-version?
          task-detail save-task-detail! (struct-out planning-detail)
          plan->json json->plan detail->json jnull json-false json-field json-shape
          candidate-plan candidate-set-plan!
@@ -137,6 +138,71 @@
   (query-exec conn "CREATE TABLE IF NOT EXISTS areas (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE)")
   (query-exec conn "CREATE TABLE IF NOT EXISTS project_areas (project_id INTEGER PRIMARY KEY REFERENCES lists(id) ON DELETE CASCADE, area_id INTEGER NOT NULL REFERENCES areas(id))")
   (query-exec conn "CREATE TABLE IF NOT EXISTS task_order (task_id INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, rank INTEGER NOT NULL CHECK(rank>0))"))
+
+;; ---- upgrade from 0.1–0.3 databases ------------------------------------
+;; A 0.1.x–0.2.x list database (user_version 5) and a 0.3.0 planning
+;; database (user_version 6) share the lists/tasks columns and carry no
+;; revision store. This step shapes the domain tables on a private copy;
+;; the caller then initializes synchronization, verifies the result and
+;; publishes it as a separate file. The source is never modified.
+(define legacy-versions '(5 6))
+(define (legacy-store-version? conn)
+  (and (member (query-value conn "PRAGMA user_version") legacy-versions)
+       (zero? (query-value conn "PRAGMA application_id"))
+       #t))
+(define (require-legacy-columns! conn table columns)
+  (define present (map string-downcase (query-list conn "SELECT name FROM pragma_table_info(?)" table)))
+  (for ([column (in-list columns)])
+    (unless (member (symbol->string column) present)
+      (fail (format "Previous database lacks ~a.~a; it was not written by Taskly 0.1–0.3." table column)))))
+;; The 0.2 engine wrote fractional seconds; the revision format stores
+;; whole seconds with the local offset. Anything else is refused rather
+;; than replaced by an invented time.
+(define (legacy-timestamp v)
+  (define m (and (string? v)
+                 (regexp-match #px"^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\\.[0-9]+)?([+-][0-9]{2}:[0-9]{2})$" v)))
+  (and m (string-append (list-ref m 1) (list-ref m 2))))
+(define (normalize-legacy-timestamps! conn table)
+  (for ([row (in-list (query-rows conn (format "SELECT id,created_at FROM ~a" table)))])
+    (define id (vector-ref row 0))
+    (define normalized (legacy-timestamp (vector-ref row 1)))
+    (unless normalized (fail (format "Invalid creation timestamp on ~a ~a." table id)))
+    (unless (equal? normalized (vector-ref row 1))
+      (query-exec conn (format "UPDATE ~a SET created_at=? WHERE id=?" table) normalized id))))
+;; Repairs shared by both versions: the 0.2 engine kept a task's list
+;; reference after deleting the list, and kept a reminder time after the
+;; deadline was cleared. The task keeps its content as unassigned; a
+;; time without a deadline never fired and has no revision representation.
+(define (repair-legacy-rows! conn)
+  (query-exec conn "UPDATE tasks SET list_id=NULL WHERE list_id IS NOT NULL AND list_id NOT IN (SELECT id FROM lists)")
+  (query-exec conn "UPDATE tasks SET due_time=NULL WHERE due_date IS NULL AND due_time IS NOT NULL")
+  (query-exec conn "UPDATE tasks SET due_time=NULL WHERE due_time=''")
+  (query-exec conn "UPDATE tasks SET due_date=NULL WHERE due_date=''")
+  (normalize-legacy-timestamps! conn "lists")
+  (normalize-legacy-timestamps! conn "tasks"))
+(define (upgrade-legacy-store! conn)
+  (call-with-transaction
+   conn
+   (lambda ()
+     (define version (query-value conn "PRAGMA user_version"))
+     (unless (legacy-store-version? conn)
+       (fail "Upgrade requires a database written by Taskly 0.1 to 0.3."))
+     (when (= version 5)
+       (require-legacy-columns! conn "lists" '(id name icon color created_at))
+       (require-legacy-columns! conn "tasks" '(id list_id text due_date due_time completed created_at notes priority tags subtasks url))
+       ;; Validate every legacy deadline before writing anything. No
+       ;; guessed dates: the completion day is unknown and stays empty.
+       (for ([row (in-list (query-rows conn "SELECT id,due_date FROM tasks"))])
+         (define due (value-or-false (vector-ref row 1)))
+         (when (and due (not (equal? due "")) (not (civil-day? due)))
+           (fail (format "Invalid deadline on task ~a." (vector-ref row 0))))))
+     (repair-legacy-rows! conn)
+     (when (= version 5)
+       (create-planning-tables! conn)
+       (query-exec conn "INSERT INTO task_plans(task_id,schedule,deadline,recurrence) SELECT id,'anytime',due_date,'none' FROM tasks")
+       (query-exec conn "PRAGMA user_version = 6"))
+     (create-planning-tables! conn)
+     (void))))
 
 (define (candidate-plan conn id)
   (require-store! conn)

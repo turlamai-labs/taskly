@@ -32,10 +32,28 @@ no `--db` is given and never writes it.
 
 The file is SQLite 3 with `PRAGMA user_version = 7` and
 `PRAGMA application_id = 1414744651`. A file with other values, or not a
-database, is refused with exit code 4 before any table is touched. There
-is no migration path from older schemas: there are no users of them.
-Databases written by 0.3.0 (`user_version 6`) must be recreated; move
-their content with a backup export first.
+database, is refused with exit code 4 before any table is touched.
+
+Databases written by 0.1–0.3 (`user_version 5` or `6`, no
+`application_id`) are never opened in place. The app offers them on
+startup ("Upgrade previous database") and the command line accepts
+`planning upgrade OLD.sqlite --db NEW.sqlite`; both write a new,
+separate copy and leave the original untouched. The copy receives a
+fresh revision identity space and every row an initial revision. The
+upgrade keeps every list and task column, the deadline of each task
+(becoming an "anytime" plan with that deadline) and the ID counters.
+It changes only what the old engines left inconsistent:
+
+- `created_at` keeps its instant but loses fractional seconds (the
+  revision format stores whole seconds).
+- A task whose list had been deleted becomes unassigned instead of
+  pointing at a missing list.
+- A reminder time without a deadline is dropped; it never fired.
+- A completed task keeps no completion day when the old engine recorded
+  none; none is invented.
+
+A database that fails validation (for example an impossible deadline)
+is refused as a whole and no copy is written.
 
 Connections use `journal_mode = WAL`. WAL is for local crash recovery only.
 Devices exchange revisions as described in `SYNC-REVISIONS.md`; a live

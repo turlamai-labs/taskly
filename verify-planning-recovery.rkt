@@ -5,7 +5,8 @@
          "backend/main.rkt"
          "backend/business-api.rkt"
          "racket/taskly/paths.rkt"
-         "racket/taskly/planning-selection-file.rkt")
+         "racket/taskly/planning-selection-file.rkt"
+         "racket/tests/legacy-database-fixture.rkt")
 
 (define-runtime-path frontend-dist "apps/desktop/dist")
 (define-runtime-path evidence-dir ".glaze/verify")
@@ -15,6 +16,11 @@
 (define fresh (build-path root "fresh.sqlite"))
 (define backup (build-path root "backup.sqlite"))
 (define recovered (build-path root "recovered.sqlite"))
+(define legacy (build-path root "legacy.sqlite"))
+(define upgraded (build-path root "upgraded.sqlite"))
+;; A 0.2 database exactly as an upgrading user has it.
+(create-legacy-database! legacy)
+(define legacy-before (file->bytes legacy))
 (call-with-output-file metadata (lambda (out) (display "malformed selection" out)))
 (define invalid-before (file->bytes metadata))
 (putenv "TASKLY_E2E" "1")
@@ -106,7 +112,19 @@
        (ensure (equal? invalid-before (file->bytes metadata)) "Malformed record overwritten")
        (capture-evidence wv "taskly-recovery-invalid.png")
        (delete-file metadata) ; explicit simulated external repair, never an app action
+       ;; The repaired record reveals a 0.2 installation: its remembered
+       ;; database is offered for an upgrade copy, nothing is created.
+       (call-with-output-file (config-file-path) #:exists 'truncate/replace
+         (lambda (out) (fprintf out "last-db-path = ~a\n" (path->string legacy))))
        (signal url "recovery-repair")
+       (wait-report url "recovery-legacy-ready")
+       (checkpoint "previous database offered")
+       (capture-evidence wv "taskly-recovery-legacy.png")
+       (ensure (equal? legacy-before (file->bytes legacy)) "Offer touched the 0.2 database")
+       (ensure (not (file-exists? upgraded)) "Offer created an upgraded copy")
+       (binding url 0)
+       (delete-file (config-file-path))
+       (signal url "recovery-legacy-clear")
        (wait-report url "recovery-fresh-ready")
        (checkpoint "fresh unbound")
        (capture-evidence wv "taskly-recovery-new.png")
@@ -141,6 +159,21 @@
        (signal url "recovery-restore")
        (wait-report url "recovery-restore-done")
        (verify-store recovered)
+       ;; The 0.2 database becomes a separate verified copy; the original
+       ;; file is untouched and the selection does not move.
+       (stage url "stage_pick_pair" legacy upgraded)
+       (signal url "recovery-upgrade")
+       (wait-report url "recovery-upgrade-done")
+       (verify-store upgraded)
+       (let ([conn (sqlite3-connect #:database upgraded #:mode 'read-only)])
+         (dynamic-wind void
+                       (lambda ()
+                         (ensure (= 3 (query-value conn "SELECT count(*) FROM tasks")) "Upgraded rows missing")
+                         (ensure (= 4 (query-value conn "SELECT count(*) FROM sync_revisions")) "Upgraded revisions missing"))
+                       (lambda () (disconnect conn))))
+       (ensure (equal? legacy-before (file->bytes legacy)) "Upgrade changed the 0.2 database")
+       (ensure (not (file-exists? (string-append (path->string legacy) "-wal"))) "Upgrade left a journal")
+       (checkpoint "0.2 database upgraded without switching")
        (wait-report url "recovery-switch-ready")
        (checkpoint "copies prepared without switching")
        (binding url 1)

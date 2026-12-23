@@ -85,6 +85,15 @@
                       (lambda () (recover-planning-snapshot! source path))
                       (lambda () (release-planning-lease! held))))
       "prepared")]
+    [(equal? method "upgrade")
+     (define source (path->complete-path (one-arg args "Upgrade requires a database written by Taskly 0.1–0.3.")))
+     (file-op
+      (lambda ()
+        (define held (acquire-planning-lease! source (cli-lease-root)))
+        (dynamic-wind void
+                      (lambda () (prepare-upgraded-copy! source path))
+                      (lambda () (release-planning-lease! held))))
+      "prepared")]
     [(equal? method "export")
      (define target (one-arg args "Export requires a new destination path."))
      (file-op (lambda ()
@@ -124,7 +133,7 @@
 
 ;; File operations create or copy databases, so they always name the
 ;; target explicitly instead of following the desktop selection.
-(define file-methods '("init" "recover" "export"))
+(define file-methods '("init" "recover" "upgrade" "export"))
 
 (define (run-planning-cli positionals flags)
   (unless (and (pair? positionals) (andmap (lambda (k) (memq k '(db selection))) (hash-keys flags)))
@@ -138,6 +147,7 @@
      (displayln "planning help")
      (displayln "planning init --db NEW.sqlite")
      (displayln "planning recover SNAPSHOT.sqlite --db NEW.sqlite")
+     (displayln "planning upgrade OLD.sqlite --db NEW.sqlite   (database written by Taskly 0.1–0.3)")
      (displayln "planning export NEW.sqlite --db CURRENT.sqlite")
      (displayln "planning METHOD 'JSON_OBJECT' [--db PATH | --selection FILE]")
      (displayln (string-append "Methods: " (string-join planning-methods ", ")))

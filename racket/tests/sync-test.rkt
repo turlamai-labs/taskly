@@ -3,7 +3,8 @@
 ;; wire and directory transport: two devices, one workspace.
 (require rackunit racket/file json racket/list
          "../taskly/planning-snapshot-file.rkt" "../taskly/planning-session.rkt" "../taskly/sync-directory.rkt" "../taskly/clock.rkt"
-         "../taskly/planning.rkt" "../taskly/planning-wire.rkt" "../taskly/errors.rkt")
+         "../taskly/planning.rkt" "../taskly/planning-wire.rkt" "../taskly/errors.rkt"
+         "legacy-database-fixture.rkt")
 (define root (make-temporary-file "taskly-sync-~a" 'directory))
 (define exchange (build-path root "exchange"))
 (make-directory exchange)
@@ -141,6 +142,31 @@
       (check-equal? (map op-id (hash-ref pending 'pending)) (list (id 41)))
       (check-equal? (map planning-row-title (tasks sa)) (map planning-row-title (tasks sa)))
       (check-equal? (planning-sync-outbox sa) '())
+      ;; An upgraded 0.2 copy carries completed tasks without a
+      ;; completion day. Its initial revisions travel like any other and
+      ;; the receiving device keeps the day empty instead of inventing one.
+      (define legacy (build-path root "legacy.sqlite"))
+      (define upgraded (build-path root "upgraded.sqlite"))
+      (create-legacy-database! legacy)
+      (prepare-upgraded-copy! legacy upgraded #:workspace w #:device (id 4))
+      (define sc (open-planning-session upgraded))
+      (dynamic-wind
+       void
+       (lambda ()
+         (define done (planning-task-detail sc 42))
+         (check-true (planning-detail-completed done))
+         (check-false (planning-detail-completed-on done))
+         ;; Editing such a row records a valid revision.
+         (planning-command! sc 'save-detail 42 "Legacy edited" 1 (deadline-plan "2026-12-03") #f 0 '() '() #f "09:30")
+         (check-true (positive? (planning-sync-publish! sc exchange)))
+         (planning-sync-receive! sb exchange)
+         (define received-done (planning-task-detail sb (id-of sb "Legacy edited")))
+         (check-true (planning-detail-completed received-done))
+         (check-false (planning-detail-completed-on received-done))
+         (check-equal? (planning-detail-title received-done) "Legacy edited")
+         (planning-command! sb 'reopen (planning-detail-id received-done))
+         (check-false (planning-detail-completed (planning-task-detail sb (planning-detail-id received-done)))))
+       (lambda () (close-planning-session! sc)))
       ;; Restoring a backup starts a new identity space with initial revisions.
       (define backup (planning-command! sa 'export-backup))
       (planning-command! sa 'restore-backup backup)

@@ -5,6 +5,7 @@
 (provide current-taskly-home
          taskly-home
          taskly-directory
+         default-database-path
          config-file-path
          product-planning-selection-file
          product-planning-selection-present?
@@ -26,6 +27,11 @@
 
 (define (taskly-directory)
   (build-path (taskly-home) ".taskly"))
+
+;; Location used by Taskly 0.1–0.2 when no database was chosen. Only
+;; startup discovery reads it, to offer an upgrade copy.
+(define (default-database-path)
+  (build-path (taskly-directory) "tasks.db"))
 
 (define (config-file-path)
   (build-path (taskly-directory) "config.ini"))

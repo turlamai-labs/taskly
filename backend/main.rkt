@@ -150,7 +150,8 @@
    (planningCandidate [method GString] [args GValue])
    (cond
      [(equal? method "export-snapshot") (host-planning-export! args)]
-     [(equal? method "recover-copy") (host-planning-recover! args)]
+     [(equal? method "recover-copy") (host-planning-copy! 'recover args)]
+     [(equal? method "upgrade-copy") (host-planning-copy! 'upgrade args)]
      [(equal? method "select-database") (host-planning-select! args)]
      [(equal? method "prepare-new") (host-planning-new! args)]
      [(and (product-worker?) (member method '("reminders" "reminder-ack")))
@@ -398,15 +399,20 @@
      (planning-candidate-export! generation target)
      (hasheq 'status "exported")]))
 
-;; Restoring a snapshot creates a new independent database; activation is
-;; a separate step. The user keeps both original and current database.
-(define (host-planning-recover! args)
+;; Copy operations create a new independent database; activation is a
+;; separate step. The user keeps both original and current database.
+;; `recover` copies a standalone snapshot; `upgrade` converts a database
+;; written by Taskly 0.1–0.3 into the current format.
+(define (host-planning-copy! kind args)
   (define generation (planning-file-generation args))
   (planning-candidate-copy-check! generation)
   (define zh? (equal? (config-language (read-config)) "zh"))
+  (define upgrade? (eq? kind 'upgrade))
   (define source
     (host-pick-file
-     (if zh? "选择独立数据库备份" "Choose a standalone database snapshot")
+     (cond
+       [(not upgrade?) (if zh? "选择独立数据库备份" "Choose a standalone database snapshot")]
+       [zh? "选择旧版数据库（0.1–0.3）" "Choose a database written by Taskly 0.1–0.3"])
      '()))
   (cond
     [(not (path-string? source)) (hasheq 'status "cancelled")]
@@ -414,13 +420,15 @@
      (define target
        (or (consume-staged-pick!)
            (save-file-dialog
-            #:title (if zh? "恢复为新数据库" "Restore to a new database")
-            #:default-name "taskly-recovered.sqlite"
+            #:title (if upgrade?
+                        (if zh? "保存升级后的新副本" "Save upgraded database copy")
+                        (if zh? "恢复为新数据库" "Restore to a new database"))
+            #:default-name (if upgrade? "taskly-upgraded.sqlite" "taskly-recovered.sqlite")
             #:filters '())))
      (cond
        [(not (path-string? target)) (hasheq 'status "cancelled")]
        [else
-        (planning-candidate-recover! generation source target)
+        (planning-candidate-prepare-copy! generation kind source target)
         (hasheq 'status "prepared")])]))
 
 (define (host-planning-select! args)

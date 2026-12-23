@@ -1,10 +1,12 @@
 #lang racket/base
 (require db rackunit racket/file
+         "../taskly/config.rkt"
          "../taskly/paths.rkt"
          "../taskly/planning-selection-file.rkt"
          "../taskly/planning-startup.rkt"
          "../taskly/planning-manager.rkt"
-         "../taskly/planning-snapshot-file.rkt")
+         "../taskly/planning-snapshot-file.rkt"
+         "legacy-database-fixture.rkt")
 
 (define root (make-temporary-file "taskly-startup-~a" 'directory))
 (dynamic-wind
@@ -22,10 +24,53 @@
        (call-with-output-file path #:exists 'truncate/replace
          (lambda (out) (display value out))))
      ;; No selection record: first run. Nothing is created or remembered.
-     (expect 'fresh #f)
+     (expect 'fresh (default-database-path))
      (check-false (directory-exists? dir))
      (check-false (file-exists? metadata))
+     ;; A database remembered by 0.1–0.3 is only discovered, never opened.
      (make-directory* dir)
+     (define legacy (build-path root "legacy.sqlite"))
+     (define cfg (config-file-path))
+     (write-file cfg "last-db-path = \"C:\\\\old\\\\tasks.db\"\n")
+     (expect 'legacy-missing (path->complete-path "C:\\\\old\\\\tasks.db"))
+     (check-equal? (file->string cfg) "last-db-path = \"C:\\\\old\\\\tasks.db\"\n")
+     (delete-file cfg)
+     (write-file cfg (format "language = zh\nlast-db-path = ~a\n" (path->string legacy)))
+     (expect 'legacy-missing legacy)
+     (write-file legacy "placeholder")
+     (expect 'legacy-present legacy)
+     ;; Preference writes keep the remembered path so the offer survives.
+     (define edited-config (read-config))
+     (hash-set! edited-config "language" "en")
+     (write-config! edited-config)
+     (check-equal? (config-ref (read-config) "last-db-path" "") (path->string legacy))
+     (check-equal? (config-ref (read-config) "language" "") "en")
+     (delete-file cfg)
+     ;; The older spelling is honoured, and a blank current key does not
+     ;; hide it.
+     (write-file cfg (format "last_db_path = \"~a\"\nlast-db-path =\n" (path->string legacy)))
+     (expect 'legacy-present legacy)
+     (delete-file cfg)
+     ;; Without a remembered path the 0.1–0.2 default location is checked.
+     (define default-db (default-database-path))
+     (check-false (file-exists? default-db))
+     (expect 'fresh default-db)
+     (write-file default-db "placeholder")
+     (expect 'legacy-present default-db)
+     (delete-file default-db)
+     ;; A configuration that cannot be read is reported, not repaired.
+     (make-directory cfg)
+     (expect 'legacy-invalid #f)
+     (check-true (directory-exists? cfg))
+     (delete-directory cfg)
+     (expect 'fresh default-db)
+     ;; A remembered path that is a directory cannot be a database.
+     (write-file cfg (format "last-db-path = ~a\n" (path->string legacy)))
+     (delete-file legacy)
+     (make-directory legacy)
+     (expect 'legacy-invalid #f)
+     (delete-directory legacy)
+     (delete-file cfg)
      (write-file selected "chosen placeholder")
      (write-planning-selection! metadata selected)
      (define saved (file->bytes metadata))
@@ -124,6 +169,29 @@
         (check-false (file-exists? selected))
         (check-equal? (file->bytes metadata) saved)
         (check-equal? (file->bytes foreign) foreign-bytes)
-        (check-false (file-exists? (config-file-path))))
+        (check-false (file-exists? (config-file-path)))
+        ;; Without a selection the 0.1–0.3 database is offered for an
+        ;; upgrade copy; activation stays an explicit separate step.
+        (delete-file metadata)
+        (define legacy-source (build-path activation-root "legacy.sqlite"))
+        (define upgraded (build-path activation-root "upgraded.sqlite"))
+        (create-legacy-database! legacy-source)
+        (define legacy-bytes (file->bytes legacy-source))
+        (define cfg (config-file-path))
+        (call-with-output-file cfg
+          (lambda (out) (fprintf out "last-db-path = ~a\n" (path->string legacy-source))))
+        (define offered (startup))
+        (check-equal? (planning-startup-outcome-mode offered) 'legacy-present)
+        (unbound?)
+        (define held (planning-startup-outcome-generation offered))
+        (planning-manager-prepare-copy! m held 'upgrade legacy-source upgraded)
+        (check-equal? (file->bytes legacy-source) legacy-bytes)
+        (check-true (file-exists? upgraded))
+        (unbound?)
+        (planning-manager-activate! m upgraded)
+        (define active (startup))
+        (check-equal? (planning-startup-outcome-mode active) 'active)
+        (check-equal? (length (hash-ref (planning-manager-dispatch! m (planning-startup-outcome-generation active) "snapshot"
+                                       (hasheq 'day "2026-12-23" 'view "all" 'project 'null)) 'tasks)) 3))
       (lambda () (planning-manager-close! blocker) (planning-manager-close! m)))))
  (lambda () (delete-directory/files activation-root)))

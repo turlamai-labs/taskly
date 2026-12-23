@@ -6,7 +6,7 @@
          "../racket/taskly/planning-lease.rkt")
 (provide make-planning-candidate candidate-dispatch! candidate-close!
          candidate-enter-exclusive!
-         candidate-export-snapshot! candidate-recover!
+         candidate-export-snapshot! candidate-prepare-copy!
          candidate-select! candidate-copy-check! candidate-prepare-new!)
 (struct candidate (manager selection-file lease-root exclusive?) #:mutable)
 (define (make-planning-candidate) (candidate #f #f #f #f))
@@ -170,8 +170,8 @@
 (define (candidate-copy-check! c generation)
   (planning-manager-select! (copy-manager c) generation)
   #t)
-(define (candidate-recover! c generation source target)
-  (planning-manager-recover! (copy-manager c) generation source target))
+(define (candidate-prepare-copy! c generation kind source target)
+  (planning-manager-prepare-copy! (copy-manager c) generation kind source target))
 
 ;; A new file is prepared under the persistent-selection manager only.
 ;; The pre-dialog check and final publication share the same generation.
