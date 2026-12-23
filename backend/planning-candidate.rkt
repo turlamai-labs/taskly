@@ -7,7 +7,8 @@
 (provide make-planning-candidate candidate-dispatch! candidate-close!
          candidate-enter-exclusive!
          candidate-export-snapshot! candidate-prepare-copy!
-         candidate-select! candidate-copy-check! candidate-prepare-new!)
+         candidate-select! candidate-copy-check! candidate-prepare-new!
+         copy-source-title)
 (struct candidate (manager selection-file lease-root exclusive?) #:mutable)
 (define (make-planning-candidate) (candidate #f #f #f #f))
 (define (env-path name)
@@ -172,6 +173,15 @@
   #t)
 (define (candidate-prepare-copy! c generation kind source target)
   (planning-manager-prepare-copy! (copy-manager c) generation kind source target))
+;; Title of the native source picker for a copy operation. It is total over
+;; language and kind: the host hands it to the OS dialog, and an unmatched
+;; clause once yielded void in English, so the upgrade picker failed before
+;; it opened.
+(define (copy-source-title kind zh?)
+  (cond
+    [(eq? kind 'recover) (if zh? "选择独立数据库备份" "Choose a standalone database snapshot")]
+    [zh? "选择旧版数据库（0.1–0.3）"]
+    [else "Choose a database written by Taskly 0.1–0.3"]))
 
 ;; A new file is prepared under the persistent-selection manager only.
 ;; The pre-dialog check and final publication share the same generation.

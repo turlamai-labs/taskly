@@ -28,6 +28,7 @@
          (only-in "../racket/taskly/paths.rkt" taskly-directory
                   product-planning-selection-file product-planning-lease-root)
          "../racket/taskly/version.rkt"
+         (only-in "planning-candidate.rkt" copy-source-title)
          "business-api.rkt"
          "planning-reminder-delivery.rkt")
 
@@ -408,12 +409,7 @@
   (planning-candidate-copy-check! generation)
   (define zh? (equal? (config-language (read-config)) "zh"))
   (define upgrade? (eq? kind 'upgrade))
-  (define source
-    (host-pick-file
-     (cond
-       [(not upgrade?) (if zh? "选择独立数据库备份" "Choose a standalone database snapshot")]
-       [zh? "选择旧版数据库（0.1–0.3）" "Choose a database written by Taskly 0.1–0.3"])
-     '()))
+  (define source (host-pick-file (copy-source-title kind zh?) '()))
   (cond
     [(not (path-string? source)) (hasheq 'status "cancelled")]
     [else

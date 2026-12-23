@@ -47,6 +47,10 @@ an empty "Welcome" screen with no way back to their tasks.
 - The Settings dialog stays hidden until it is opened. A stylesheet rule
   laid it out in the page flow even when closed, so the start page and the
   workspace showed the whole Settings form below their content.
+- **Upgrade a 0.1–0.3 database to a new copy** opens the file picker in
+  English. The picker title was undefined in English, so the action failed
+  with "internal error" before any dialog appeared; the Chinese title is
+  now used in Chinese as well.
 ### Changed
 - DATA-FORMAT §2, PRODUCT-SPEC, CLI-SPEC and both user guides describe
   the upgrade copy; the earlier "no migration path" statement is

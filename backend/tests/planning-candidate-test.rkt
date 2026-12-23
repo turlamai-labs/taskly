@@ -357,3 +357,12 @@
      (candidate-close! adapter)
      (candidate-close! restored)
      (delete-directory/files dir))))
+;; The native picker receives the title as is. An unmatched clause yielded
+;; void for the English upgrade picker, which then failed before it opened
+;; (seen in 0.4.1 acceptance on Windows; the e2e gate stages picks instead).
+(for* ([kind (in-list '(recover upgrade))] [zh? (in-list '(#t #f))])
+  (define title (copy-source-title kind zh?))
+  (check-true (and (string? title) (> (string-length title) 0)) (format "~a zh=~a" kind zh?)))
+(check-true (regexp-match? #px"0[.]1–0[.]3" (copy-source-title 'upgrade #f)))
+(check-true (regexp-match? #px"旧版" (copy-source-title 'upgrade #t)))
+(check-true (regexp-match? #px"snapshot" (copy-source-title 'recover #f)))
