@@ -44,6 +44,9 @@ an empty "Welcome" screen with no way back to their tasks.
   it on another device; the revision format previously had no
   representation for such a task.
 - `Prune safely merged topic branches` workflow no longer fails at startup.
+- The Settings dialog stays hidden until it is opened. A stylesheet rule
+  laid it out in the page flow even when closed, so the start page and the
+  workspace showed the whole Settings form below their content.
 ### Changed
 - DATA-FORMAT §2, PRODUCT-SPEC, CLI-SPEC and both user guides describe
   the upgrade copy; the earlier "no migration path" statement is

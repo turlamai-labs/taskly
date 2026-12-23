@@ -39,7 +39,10 @@ body.planning { display:block; padding:0; background:var(--bg); color:var(--ink)
 .planning .compact-nav { display:none; }
 .planning dialog { width:min(500px,calc(100% - 24px)); max-height:calc(100dvh - 32px); margin:auto; padding:20px; background:var(--bg); color:var(--ink); border:1px solid var(--divider-strong); border-radius:12px; overflow:auto; }
 .planning dialog::backdrop { background:var(--scrim); }
-.planning dialog form,.planning #settingsDialog { display:grid; gap:12px; }
+/* The id selector outranks `dialog:not([open])`, so the grid layout must be
+   limited to the open state; otherwise the closed Settings dialog stays in
+   flow under the gate and the workspace. */
+.planning dialog form,.planning #settingsDialog[open] { display:grid; gap:12px; }
 .planning dialog:not([open]) { display:none; }
 .planning dialog label { display:grid; gap:4px; font-size:13px; color:var(--ink2); }
 .planning dialog footer { margin-top:8px; }
