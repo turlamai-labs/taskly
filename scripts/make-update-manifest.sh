@@ -40,7 +40,7 @@ KEY_ID="$(sed -n 's/^(define update-key-id "\([^"]*\)".*/\1/p' "$ROOT/racket/tas
   exit 1
 }
 
-BASE_URL="${RELEASE_ASSET_BASE_URL:-https://github.com/turlamai/taskly/releases/download/$TAG}"
+BASE_URL="${RELEASE_ASSET_BASE_URL:-https://dl.jrtx.site/turlamai/taskly/releases/download/$TAG}"
 
 # Ed25519 needs OpenSSL 3+ (macOS ships LibreSSL, which cannot do it).
 OPENSSL_BIN="${OPENSSL_BIN:-}"
