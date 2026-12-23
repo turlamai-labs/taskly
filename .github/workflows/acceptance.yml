@@ -18,7 +18,7 @@ concurrency:
 
 # Same pins as ci.yml (scripts/check-dependency-pins.sh gates the alignment).
 env:
-  GLAZE_PIN: 4b097c6783cee27660d841aad7c596e992438d95
+  GLAZE_PIN: 60ff1ae9c64c1eb5f44aaaedfd5fa5569c0c85e3
 
 # Executable acceptance: the verify scripts boot
 # the REAL packaged-shape app (thin host + web UI + in-process engine) in a
