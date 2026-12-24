@@ -2,11 +2,11 @@
 
 一款本地优先的跨平台规划工具，覆盖 macOS、Windows 和 Linux：收件箱、今天、计划中、随时、某天与已完成记录，支持领域、项目、开始/截止日期、每日/每周/每月重复和简短的每日回顾。一个 Racket 核心驱动单一第一方 glaze 宿主（web UI），附带面向 agent 的 CLI，数据就是你自己选定位置的单个本地 SQLite 文件。
 
-[![release](https://img.shields.io/github/v/release/turlamai/taskly)](https://github.com/turlamai/taskly/releases/latest) ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey) ![built with](https://img.shields.io/badge/built%20with-Glaze-9333ea) [![CI](https://github.com/turlamai/taskly/actions/workflows/ci.yml/badge.svg)](https://github.com/turlamai/taskly/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
+[![release](https://img.shields.io/github/v/release/turlamai-labs/taskly)](https://github.com/turlamai-labs/taskly/releases/latest) ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey) ![built with](https://img.shields.io/badge/built%20with-Glaze-9333ea) [![CI](https://github.com/turlamai-labs/taskly/actions/workflows/ci.yml/badge.svg)](https://github.com/turlamai-labs/taskly/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
 
 [English](README.md) · **中文**
 
-新版桌面源码统一使用 [Glaze](https://github.com/turlamai/glaze)，负责类型化 RPC、原生 GLZ1 通信、窗口、托盘、热键和签名更新。SQLite 存储、排程、自然语言日期、校验、提醒判定与 CLI 共用一个 Racket CS 核心。桌面构建不依赖旧 RPC 框架。
+新版桌面源码统一使用 [Glaze](https://github.com/turlamai-labs/glaze)，负责类型化 RPC、原生 GLZ1 通信、窗口、托盘、热键和签名更新。SQLite 存储、排程、自然语言日期、校验、提醒判定与 CLI 共用一个 Racket CS 核心。桌面构建不依赖旧 RPC 框架。
 
 | 桌面平台 | 宿主 |
 |---|---|
@@ -41,7 +41,7 @@
 - **macOS 发布签名**——当前 tag 发布工作流要求 Developer ID 签名及公证；本地开发构建可能使用 ad-hoc 签名。实际附件的可信状态以对应发布记录为准。
 ## 安装
 
-到 [Releases](https://github.com/turlamai/taskly/releases/latest) 下载你的版本：
+到 [Releases](https://github.com/turlamai-labs/taskly/releases/latest) 下载你的版本：
 
 | 平台 | 便携 zip | 安装器 |
 |---|---|---|
@@ -60,9 +60,9 @@ Linux 需要 WebKitGTK 4.1 桌面运行时（解压后运行 `Taskly`；webview 
 ## 从源码使用 CLI
 
 ```bash
-git clone https://github.com/turlamai/taskly.git
+git clone https://github.com/turlamai-labs/taskly.git
 cd taskly
-raco pkg install --auto --no-docs https://github.com/turlamai/glaze.git
+raco pkg install --auto --no-docs https://github.com/turlamai-labs/glaze.git
 racket racket/taskly/planning-cli.rkt init --db ~/tasks.sqlite
 racket racket/taskly/planning-cli.rkt create '{"title":"买牛奶","project":null,"plan":{"schedule":"inbox","start":null,"deadline":null,"recurrence":"none","anchor":null}}' --db ~/tasks.sqlite
 racket racket/taskly/planning-cli.rkt snapshot '{"day":"2026-12-22","view":"inbox","project":null}' --db ~/tasks.sqlite
@@ -75,7 +75,7 @@ racket racket/taskly/planning-cli.rkt snapshot '{"day":"2026-12-22","view":"inbo
 需要 Racket CS 9.3+、Node 22 / pnpm（web UI），以及对应桌面的 glaze 运行时依赖（Windows 用 WebView2，macOS 用 WKWebView，Linux 用 WebKitGTK 4.1）：
 
 ```bash
-raco pkg install --auto --no-docs https://github.com/turlamai/glaze.git
+raco pkg install --auto --no-docs https://github.com/turlamai-labs/glaze.git
 pnpm install && pnpm check && pnpm build   # web UI
 raco glaze build --entry backend/main.rkt --name Taskly \
   --version "$(cat VERSION)" --identifier app.taskly.Taskly --out dist
@@ -98,7 +98,7 @@ raco test racket/tests backend/tests       # 核心与宿主测试
 
 ## 反馈
 
-Taskly 本地优先、无遥测，反馈统一走 [GitHub issues](https://github.com/turlamai/taskly/issues)：[Bug 报告](https://github.com/turlamai/taskly/issues/new?template=bug_report.md)和[功能请求](https://github.com/turlamai/taskly/issues/new?template=feature_request.md)都有模板。设置 → 关于 里也有同一入口。
+Taskly 本地优先、无遥测，反馈统一走 [GitHub issues](https://github.com/turlamai-labs/taskly/issues)：[Bug 报告](https://github.com/turlamai-labs/taskly/issues/new?template=bug_report.md)和[功能请求](https://github.com/turlamai-labs/taskly/issues/new?template=feature_request.md)都有模板。设置 → 关于 里也有同一入口。
 
 ## 许可证
 

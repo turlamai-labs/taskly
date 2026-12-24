@@ -10,11 +10,11 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
-CANONICAL = "https://github.com/turlamai/taskly"
+CANONICAL = "https://github.com/turlamai-labs/taskly"
 OLD_OWNER = "https://github.com/turinglambdaai/taskly"
 # Release assets are served through the Cloudflare download edge in front of
 # the GitHub release; the update feeds stay on the canonical owner.
-ASSET_BASE = "https://dl.jrtx.site/turlamai/taskly"
+ASSET_BASE = "https://dl.jrtx.site/turlamai-labs/taskly"
 
 REQUIRED = {
     "scripts/make-update-manifest.sh":

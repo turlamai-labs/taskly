@@ -77,7 +77,7 @@ jobs:
       - name: Install pinned dependencies (verified Windows trust roots)
         shell: pwsh
         run: |
-          racket scripts/ci/windows-raco-pkg.rkt install --auto --no-docs "https://github.com/turlamai/glaze.git#$env:GLAZE_PIN"
+          racket scripts/ci/windows-raco-pkg.rkt install --auto --no-docs "https://github.com/turlamai-labs/glaze.git#$env:GLAZE_PIN"
       - name: Run executable acceptance (all manifest suites, real window)
         shell: pwsh
         run: racket scripts/acceptance/run-suites.rkt
@@ -117,7 +117,7 @@ jobs:
           version: '9.3'
       - name: Install pinned dependencies
         run: |
-          bash scripts/install-racket-packages-with-retry.sh "https://github.com/turlamai/glaze.git#${GLAZE_PIN}"
+          bash scripts/install-racket-packages-with-retry.sh "https://github.com/turlamai-labs/glaze.git#${GLAZE_PIN}"
       - name: Run executable acceptance (all manifest suites, real window)
         run: racket scripts/acceptance/run-suites.rkt
       - name: Upload macOS evidence
@@ -157,7 +157,7 @@ jobs:
           version: '9.3'
       - name: Install pinned dependencies
         run: |
-          bash scripts/install-racket-packages-with-retry.sh "https://github.com/turlamai/glaze.git#${GLAZE_PIN}"
+          bash scripts/install-racket-packages-with-retry.sh "https://github.com/turlamai-labs/glaze.git#${GLAZE_PIN}"
       - name: Run executable acceptance (all manifest suites, real window under Xvfb)
         run: |
           set -euo pipefail

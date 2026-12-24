@@ -12,7 +12,7 @@ Development preview, not for sale. Commercial terms will be published when an of
 
 Preview builds are provided for macOS, Windows and Linux. Pick the asset that names your system and CPU; mobile and watch apps are not delivered yet.
 
-Choose an asset from the [official Releases](https://github.com/turlamai/taskly/releases) that names your system and architecture, read the release notes and verify the bundled checksum file. Assets or platforms that are not listed are not delivered. Preview builds may lack an operating-system publisher signature or notarization; do not turn off system security protection to install them.
+Choose an asset from the [official Releases](https://github.com/turlamai-labs/taskly/releases) that names your system and architecture, read the release notes and verify the bundled checksum file. Assets or platforms that are not listed are not delivered. Preview builds may lack an operating-system publisher signature or notarization; do not turn off system security protection to install them.
 
 - Windows: the x64 MSI integrates with the Start menu and Apps & Features; the ZIP is portable. The preview MSI is not Authenticode-signed (no code-signing certificate has been purchased), so publisher trust and SmartScreen reputation are below a production standard. Installing the MSI replaces Taskly 0.2.x (the line before 0.1.0): the old entry and its files are removed first; data under your user directory is kept.
 - macOS: open the DMG and drag Taskly to Applications. Packages are Developer ID signed and notarized; if Gatekeeper still refuses, do not disable Gatekeeper.
@@ -59,7 +59,7 @@ Uninstall the Windows MSI from Apps & Features, delete Taskly from Applications 
 
 ## Getting help
 
-Report problems in [GitHub Issues](https://github.com/turlamai/taskly/issues), in Chinese or English. Include the version, system and architecture, installation channel, reproduction steps, expected and actual results. Reproduce with synthetic samples first; do not attach keys, license files, databases, original private documents or complete logs. Public support comes without a response-time commitment.
+Report problems in [GitHub Issues](https://github.com/turlamai-labs/taskly/issues), in Chinese or English. Include the version, system and architecture, installation channel, reproduction steps, expected and actual results. Reproduce with synthetic samples first; do not attach keys, license files, databases, original private documents or complete logs. Public support comes without a response-time commitment.
 
 ## Further reading
 

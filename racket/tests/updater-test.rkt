@@ -92,11 +92,11 @@
 
 (test-case "manifest url joins base and file name"
   (check-equal? (manifest-url)
-                "https://dl.jrtx.site/turlamai/taskly/releases/latest/download/update-manifest.json")
+                "https://dl.jrtx.site/turlamai-labs/taskly/releases/latest/download/update-manifest.json")
   (check-equal?
    (parameterize ([current-update-base-url github-update-base-url])
      (manifest-url))
-   "https://github.com/turlamai/taskly/releases/latest/download/update-manifest.json")
+   "https://github.com/turlamai-labs/taskly/releases/latest/download/update-manifest.json")
   (check-equal?
    (parameterize ([current-update-base-url "https://dl.example/taskly/"])
      (manifest-url))

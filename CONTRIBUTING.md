@@ -57,7 +57,7 @@ session).
 ## Areas that especially want help
 
 - Production installer trust: Developer ID signing, notarization and
-  the fresh-machine gates ([#80](https://github.com/turlamai/taskly/issues/80))
+  the fresh-machine gates ([#80](https://github.com/turlamai-labs/taskly/issues/80))
 - Keeping the Chinese user path in lockstep with the English one
   (`README.zh-CN.md`, `docs/USER-GUIDE.zh-CN.md`) — the language policy
   in [AGENTS.md](AGENTS.md) requires reciprocal updates

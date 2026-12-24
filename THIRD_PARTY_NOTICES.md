@@ -26,11 +26,11 @@ package dependencies (`racket/info.rkt`) are `base`, `crypto-lib`,
   Apache-2.0 per its package metadata.
 - `rackunit-lib` (Apache-2.0 OR MIT) is a build/test dependency only;
   it is not part of the shipped runtime.
-- [Rivet](https://github.com/turlamai/rivet) — typed RPC contract, RVT1
+- [Rivet](https://github.com/turlamai-labs/rivet) — typed RPC contract, RVT1
   transport and release signing machinery — is MIT.
-  [Keel](https://github.com/turlamai/keel), part of Rivet's runtime
+  [Keel](https://github.com/turlamai-labs/keel), part of Rivet's runtime
   dependency closure, is MIT.
-- [glaze](https://github.com/turlamai/glaze) — the single first-party
+- [glaze](https://github.com/turlamai-labs/glaze) — the single first-party
   host runtime (webview window, tray, global hotkey, autostart, typed
   routes, packaging) — is MIT.
 

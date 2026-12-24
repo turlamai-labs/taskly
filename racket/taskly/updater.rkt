@@ -80,10 +80,10 @@
 ;; about trust changes, because the manifest signature and the artifact
 ;; SHA-256 are verified whichever host delivered the bytes.
 (define default-update-base-url
-  "https://dl.jrtx.site/turlamai/taskly/releases/latest/download")
+  "https://dl.jrtx.site/turlamai-labs/taskly/releases/latest/download")
 
 (define github-update-base-url
-  "https://github.com/turlamai/taskly/releases/latest/download")
+  "https://github.com/turlamai-labs/taskly/releases/latest/download")
 
 (define current-update-base-url (make-parameter #f))
 

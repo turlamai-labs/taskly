@@ -55,7 +55,7 @@ consumes (WebView2, WKWebView, WebKitGTK).
   artifacts are ad-hoc signed, not Developer ID signed or notarized —
   release titles deliberately carry "(unsigned evaluation)". Production
   installer trust, upgrade and fresh-machine gates are tracked in
-  [#80](https://github.com/turlamai/taskly/issues/80). Do not represent
+  [#80](https://github.com/turlamai-labs/taskly/issues/80). Do not represent
   current builds as an independently trusted publisher identity.
 - **Linux deb/rpm upgrades are owned by the system package manager**;
   the app downloads and verifies but never self-swaps a system-managed
