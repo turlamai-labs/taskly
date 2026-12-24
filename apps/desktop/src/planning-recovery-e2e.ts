@@ -52,7 +52,8 @@ export async function runRecoveryE2E(day:string,api?:PlanningCandidateClient){
   let stage='entry';
   try{
     if(!api){
-      assert(!document.querySelector('.planning-shell,#planningCapture'),'Unbound task controls exposed');
+      // The shell skeleton stays on screen; the task controls must not.
+      assert(get('#databaseGate').hidden===false&&get('#quickForm').hidden&&get('#nav').inert,'Unbound task controls exposed');
       const mode=get('#databaseGate').dataset.mode;
       if(!seen(gate.reports,'repair')){
         stage='invalid';
@@ -111,10 +112,10 @@ export async function runRecoveryE2E(day:string,api?:PlanningCandidateClient){
         get<HTMLButtonElement>('#planningSettingsDone').click();
         await until(()=>!get<HTMLDialogElement>('#settingsDialog').open&&record.textContent===idleLabel,'settings closed and recording cancelled');
         assert(await getSetting('global-quick-add')===originalShortcut,'Closing settings changed shortcut');
-        assert(!document.querySelector('.planning-shell,#planningCapture'),'Settings activated a database');
+        assert(get('#databaseGate').hidden===false&&get('#quickForm').hidden,'Settings activated a database');
         await report('invalid-ready',true,'retry-only malformed selection, About and update preference verified');
         await waitSignal('repair');
-        get<HTMLButtonElement>('#databaseGateRetry').click();
+        location.reload();
         return;
       }
       stage='legacy';
@@ -122,12 +123,12 @@ export async function runRecoveryE2E(day:string,api?:PlanningCandidateClient){
       // else; the offer itself creates nothing.
       if(mode==='legacy-present'&&!seen(gate.reports,'legacy-clear')){
         assert(!!document.querySelector('#databaseGateOpen'),'Previous database offer missing');
-        assert(!document.querySelector('.planning-shell,#planningCapture'),'Previous offer activated a database');
+        assert(get('#quickForm').hidden,'Previous offer activated a database');
         await openDialog('#databaseGateOpen');
         assert(!get<HTMLButtonElement>('#dbUpgrade').disabled,'Upgrade disabled');
         await report('legacy-ready',true,'previous database offered for upgrade');
         await waitSignal('legacy-clear');
-        get<HTMLButtonElement>('#databaseGateRetry').click();
+        location.reload();
         return;
       }
       stage='fresh';

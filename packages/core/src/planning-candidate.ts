@@ -28,6 +28,10 @@ export type PlanningSnapshot = {
   review: { completed: number[]; remaining: number[]; inbox: number[] };
 };
 export type PlanningView = 'all' | 'inbox' | 'today' | 'upcoming' | 'anytime' | 'someday' | 'logbook' | 'project';
+export type PlanningCounts = {
+  views: Partial<Record<PlanningView, number>>;
+  projects: { id: number; count: number }[];
+};
 // Reading startup state never mutates an existing client's generation.
 type CandidateStatus = { enabled: false } | { enabled: true; generation: number };
 export const planningCandidateStatus = () =>
@@ -56,8 +60,10 @@ export function createPlanningCandidate(generation: number) {
   exportSnapshot: () => call<{ status: 'exported' | 'cancelled' }>('export-snapshot', {}),
   recoverCopy: () => call<{ status: 'prepared' | 'cancelled' }>('recover-copy', {}),
   upgradeCopy: () => call<{ status: 'prepared' | 'cancelled' }>('upgrade-copy', {}),
-  snapshot: (day: string, view: PlanningView, project: number | null = null) =>
-    call<PlanningSnapshot>('snapshot', { day, view, project }),
+  snapshot: (day: string, view: PlanningView, project: number | null = null, completed = false) =>
+    call<PlanningSnapshot>('snapshot', { day, view, project, completed }),
+  // Open-task badges for the navigation; same view rules as the snapshot.
+  counts: (day: string) => call<PlanningCounts>('counts', { day }),
   search: (day: string, keyword: string) => call<PlanningSnapshot>('search', { day, keyword }),
   detail: (id: number) => call<PlanningDetail>('detail', { id }),
   create: (title: string, plan: Plan, project: number | null = null) =>

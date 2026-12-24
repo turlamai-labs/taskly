@@ -69,13 +69,15 @@ export async function runPlanningE2E(day:string,api:PlanningCandidateClient){
     assert(all.tasks.filter(t=>t.title===renamed&&!t.completed).length===1,'expected one successor');
     await report(stage,true,'exactly one recurring successor');
     stage='search';
-    get<HTMLInputElement>('#planningSearch').value='verified note';
-    get<HTMLButtonElement>('#planningSearchSubmit').click();
+    // Search is a header toggle; typing filters live through the host.
+    get<HTMLButtonElement>('#searchToggle').click();
+    const search=get<HTMLInputElement>('#planningSearch');
+    search.value='verified note';search.dispatchEvent(new Event('input',{bubbles:true}));
     await until(()=>idle()&&!!document.querySelector('[data-task-id="'+id+'"]'),'search completed history');
     assert(document.querySelectorAll('[data-task-id]').length===2,'search must include history and successor');
-    get<HTMLButtonElement>('#planningSearchClear').click();
+    get<HTMLButtonElement>('#searchToggle').click();
     await until(()=>idle()&&!document.querySelector('[data-task-id="'+id+'"]'),'clear search');
-    await report(stage,true,'notes search includes completed history; clear restores Today');
+    await report(stage,true,'notes search includes completed history; closing search restores Today');
     stage='order';
     const aTitle='Planning order A',bTitle='Planning order B';
     for(const title of [aTitle,bTitle]){

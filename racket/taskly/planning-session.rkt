@@ -11,7 +11,7 @@
          "reminder.rkt" "errors.rkt" "clock.rkt" "validation.rkt" "model.rkt" racket/string)
 (provide open-planning-session close-planning-session!
          planning-export-snapshot!
-         planning-command! planning-snapshot
+         planning-command! planning-snapshot planning-counts
          (struct-out planning-row) (struct-out planning-state)
          (struct-out planning-detail) planning-task-detail planning-search planning-reminders! planning-reminder-ack!
          planning-sync-outbox planning-sync-import! planning-sync-state planning-sync-conflicts
@@ -81,7 +81,7 @@
         (when (session-lease s) (release-planning-lease! (session-lease s)))
         (set-session-undo! s #f)
         (set-session-closed?! s #t)))))
-(define (snapshot conn day view project)
+(define (snapshot conn day view project [completed? #f])
   (unless (civil-day? day) (fail "Invalid planning day."))
   (unless (memq view '(all inbox today upcoming anytime someday logbook project))
     (fail "Unknown planning view."))
@@ -98,14 +98,31 @@
               (case view
                 [(all) #t]
                 [(logbook) (planning-row-completed t)]
-                [(project) (equal? project (planning-row-project t))]
-                [else (and (not (planning-row-completed t))
+                [(project) (or completed? (not (planning-row-completed t)))]
+                [else (and (or completed? (not (planning-row-completed t)))
                            (plan-in-view? (planning-row-plan t) view day))]))
             tasks))
   (planning-state day visible (candidate-projects conn)
                   (candidate-focus conn day) (candidate-review conn day)))
-(define (planning-snapshot s day #:view [view 'today] #:project [project #f])
-  (with-session s (lambda (conn) (snapshot conn day view project))))
+(define (planning-snapshot s day #:view [view 'today] #:project [project #f] #:completed? [completed? #f])
+  (with-session s (lambda (conn) (snapshot conn day view project completed?))))
+;; Open-task counts per smart view and per project. The same view rules as
+;; the snapshot decide membership, so badges can never disagree with lists.
+(define (counts conn day)
+  (unless (civil-day? day) (fail "Invalid planning day."))
+  (define views (make-hash))
+  (define projects (make-hash))
+  (for ([row (in-list (query-rows conn "SELECT t.id,t.list_id,t.completed FROM tasks t JOIN task_plans p ON p.task_id=t.id ORDER BY t.id"))])
+    (if (= 1 (vector-ref row 2))
+        (hash-update! views 'logbook add1 0)
+        (let ([plan (candidate-plan conn (vector-ref row 0))])
+          (for ([v (in-list '(inbox today upcoming anytime someday))])
+            (when (plan-in-view? plan v day) (hash-update! views v add1 0)))
+          (define project (opt (vector-ref row 1)))
+          (when project (hash-update! projects project add1 0)))))
+  (values views projects))
+(define (planning-counts s day)
+  (with-session s (lambda (conn) (counts conn day))))
 
 ;; Closed command vocabulary; transport adapters must translate typed DTOs
 ;; into these operations. No SQL, filesystem paths or arbitrary procedure
