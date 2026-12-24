@@ -69,7 +69,6 @@ exists on all platforms from day one.
 | Platform | Feed | Install | Integrity | Status |
 |---|---|---|---|---|
 | macOS Apple silicon | feed `macos`/`arm64` zip entry | zip → sha256 → ditto → atomic swap in place (`.old` copy kept until relaunch); the DMG is the human installer, not a feed artifact | Ed25519 wrapper signature (CryptoKit, `UpdateService.swift`) + artifact sha256 | wired since 1.1.1 |
-| macOS Intel | feed `macos`/`x64` zip entry | same swap flow on the x64 build (hosts match their compile-time architecture) | same | wired since 1.3.0 |
 | Windows x64 | signed `windows`/`x64` zip + MSI entries | before every check the host waits for `install-flavor` persistence, then the backend selects the matching signed artifact. Portable zip → handoff `update-install.cmd`: wait for app exit → `tar -xf` extract → swap install dir in place → relaunch; failure marker (`update-failed.txt`) reported on next launch. MSI → handoff `msi-install.cmd`: wait for app exit → `msiexec /passive /norestart /i` (per-machine installs surface one UAC consent; msiexec log at `%TEMP%\taskly-update\msiexec.log`) → relaunch; failure marker on next launch. The final handoff dispatches from the verified download's `.zip`/`.msi` extension, never a second install-location guess. | Ed25519 wrapper signature + signed size/SHA-256 for both zip and MSI | portable wired since 1.2.0; MSI online upgrade since 0.1.2 (signed-artifact hardening in 0.2.x) |
 | Windows ARM64 | — | no native package exists (Racket ships no Windows-on-ARM runtime); run the x64 build under Windows on ARM's built-in x64 emulation | — | documented since 1.3.0 |
 | Linux x64 | signed tar.gz + AppImage entries | three install shapes (host declares `install-flavor` at startup): **AppImage** (`APPIMAGE` env set) — backend selects the signed AppImage artifact directly, stages beside the running image, verifies signed size/SHA-256, and atomically renames it over `$APPIMAGE` with exec bits set; host asks for consent, then `execl`s the replaced image. **deb/rpm** (exe under /opt/taskly or /usr) — no download: the dialog points at the system package manager (`updateUsePackageManager`), which owns the upgrade; no self-swap of a system-managed prefix. **tarball** — download + "open folder" manual extract, unchanged | Ed25519 wrapper signature + signed size/SHA-256 for tar.gz and AppImage | tarball wired since 1.2.0; AppImage in-place since 0.1.2 (signed-artifact hardening in 0.2.x); deb/rpm guidance since 0.1.2 |
@@ -141,7 +140,6 @@ Inner manifest (decoded `payload`) — compatible schema-1 manifest:
     { "platform": "macos", "architecture": "arm64",
       "url": "https://…/taskly-1.3.0-macos-arm64.zip",
       "sha256": "<hex>", "size": 12345678, "installer": "zip", "arguments": [] },
-    { "platform": "macos", "architecture": "x64", "…": "…" },
     { "platform": "windows", "architecture": "x64", "installer": "zip", "…": "…" },
     { "platform": "windows", "architecture": "x64", "installer": "msi", "…": "…" },
     { "platform": "linux", "architecture": "x64", "installer": "targz", "…": "…" },

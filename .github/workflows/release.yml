@@ -214,7 +214,6 @@ jobs:
       matrix:
         include:
           - { arch: arm64, runner: macos-latest, racket-arch: arm64 }
-          - { arch: x64, runner: macos-15-intel, racket-arch: x64 }
     env:
       # Production signing applies whenever the account-level secrets exist
       # (Developer ID p12 + App Store Connect API key). Credential contract:
@@ -628,7 +627,6 @@ jobs:
           mkdir -p public
           for suffix in \
             macos-arm64.dmg macos-arm64.zip \
-            macos-x64.dmg macos-x64.zip \
             windows-x64.msi windows-x64.zip \
             linux-x64.tar.gz linux-arm64.tar.gz \
             linux-amd64.deb linux-arm64.deb \
