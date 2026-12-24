@@ -627,7 +627,6 @@ jobs:
           mkdir -p public
           for suffix in \
             macos-arm64.dmg macos-arm64.zip \
-           
             windows-x64.msi windows-x64.zip \
             linux-x64.tar.gz linux-arm64.tar.gz \
             linux-amd64.deb linux-arm64.deb \
