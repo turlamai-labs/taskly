@@ -6,7 +6,7 @@
 #   <tag>       release tag, e.g. v1.2.0 (must match the VERSION file)
 #   <dist-dir>  directory containing the release artifacts, i.e. the names
 #               the release pipeline produces:
-#                 taskly-<ver>-macos-arm64.zip   taskly-<ver>-macos-x64.zip
+#                 taskly-<ver>-macos-arm64.zip
 #                 taskly-<ver>-windows-x64.zip   taskly-<ver>-windows-x64.msi
 #                 taskly-<ver>-linux-x64.tar.gz   taskly-<ver>-linux-arm64.tar.gz
 #                 taskly-<ver>-linux-x86_64.AppImage
@@ -79,7 +79,6 @@ racket scripts/sign-update-manifest.rkt \
   --private-key "$KEY_DER" \
   --output "$DIST/update-manifest.json" \
   --artifact "macos:arm64:zip:$DIST/taskly-$VERSION-macos-arm64.zip" \
-  --artifact "macos:x64:zip:$DIST/taskly-$VERSION-macos-x64.zip" \
   --artifact "windows:x64:zip:$DIST/taskly-$VERSION-windows-x64.zip" \
   --artifact "windows:x64:msi:$DIST/taskly-$VERSION-windows-x64.msi" \
   --artifact "linux:x64:targz:$DIST/taskly-$VERSION-linux-x64.tar.gz" \

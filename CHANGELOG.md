@@ -8,7 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
-- The workspace now matches `design/prototype/planning.html` instead of
+
+- Intel macOS is dropped: macOS is Apple silicon only, so releases and acceptance no longer build or ship the `macos-x64` package, and the update feed carries the arm64 package alone.- The workspace now matches `design/prototype/planning.html` instead of
   improvising around it. The startup gate keeps the sidebar skeleton and
   sits inside the workspace canvas, with the primary action and Settings
   side by side; Retry appears only when the host can actually re-check.

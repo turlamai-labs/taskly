@@ -10,7 +10,7 @@
 
 | 桌面平台 | 宿主 |
 |---|---|
-| macOS 14+（Apple Silicon + Intel） | glaze web UI（WKWebView） |
+| macOS 14+（Apple 芯片） | glaze web UI（WKWebView） |
 | Windows 10+（x64） | glaze web UI（WebView2） |
 | Linux（x64 + ARM64） | glaze web UI（WebKitGTK） |
 
@@ -46,7 +46,6 @@
 | 平台 | 便携 zip | 安装器 |
 |---|---|---|
 | macOS Apple silicon | `taskly-<version>-macos-arm64.zip` | `taskly-<version>-macos-arm64.dmg` |
-| macOS Intel | `taskly-<version>-macos-x64.zip` | `taskly-<version>-macos-x64.dmg` |
 | Windows x64 | `taskly-<version>-windows-x64.zip` | `taskly-<version>-windows-x64.msi` |
 | Windows ARM64 | 通过 Windows on ARM 的 x64 模拟运行 x64 包 | — |
 | Linux x64 | `taskly-<version>-linux-x64.tar.gz` | `taskly-<version>-linux-amd64.deb` / `taskly-<version>-1-linux-x86_64.rpm` / `taskly-<version>-linux-x86_64.AppImage` / `taskly-<version>-linux-x64.flatpak` |
@@ -95,7 +94,7 @@ raco test racket/tests backend/tests       # 核心与宿主测试
 └─────────────────────────────┘            └────────────────────────────┘
 ```
 
-一套规格保证所有端一致：产品行为（[PRODUCT-SPEC](shared/spec/PRODUCT-SPEC.md)）、数据格式、CLI 契约、设计令牌、更新契约——都在 [shared/spec/](shared/spec/) 下。CI 在每次推送时运行核心、宿主和 web 测试以及仓库门禁；源码中的 `taskly-acceptance.rktd` 要求 Windows、macOS arm64/x64、Linux 分别通过业务契约、Glaze 构建、真实窗口旅程及签名更新验收（由 `scripts/acceptance/run-suites.rkt` 执行）。
+一套规格保证所有端一致：产品行为（[PRODUCT-SPEC](shared/spec/PRODUCT-SPEC.md)）、数据格式、CLI 契约、设计令牌、更新契约——都在 [shared/spec/](shared/spec/) 下。CI 在每次推送时运行核心、宿主和 web 测试以及仓库门禁；源码中的 `taskly-acceptance.rktd` 要求 Windows、macOS arm64、Linux 分别通过业务契约、Glaze 构建、真实窗口旅程及签名更新验收（由 `scripts/acceptance/run-suites.rkt` 执行）。
 
 ## 反馈
 

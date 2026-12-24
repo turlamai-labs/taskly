@@ -19,7 +19,7 @@ build does not require the former RPC framework.
 
 | Desktop | Host |
 |---|---|
-| macOS 14+ (Apple Silicon + Intel) | glaze web UI (WKWebView) |
+| macOS 14+ (Apple Silicon) | glaze web UI (WKWebView) |
 | Windows 10+ (x64) | glaze web UI (WebView2) |
 | Linux (x64 + ARM64) | glaze web UI (WebKitGTK) |
 
@@ -91,7 +91,6 @@ CLI/package filename slug and does not change download URLs or data paths.
 | Platform | Portable zip | Installer |
 |---|---|---|
 | macOS Apple silicon | `taskly-<version>-macos-arm64.zip` | `taskly-<version>-macos-arm64.dmg` |
-| macOS Intel | `taskly-<version>-macos-x64.zip` | `taskly-<version>-macos-x64.dmg` |
 | Windows x64 | `taskly-<version>-windows-x64.zip` | `taskly-<version>-windows-x64.msi` |
 | Windows ARM64 | runs the x64 build via Windows on ARM's x64 emulation | — |
 | Linux x64 | `taskly-<version>-linux-x64.tar.gz` | `taskly-<version>-linux-amd64.deb` / `taskly-<version>-1-linux-x86_64.rpm` / `taskly-<version>-linux-x86_64.AppImage` / `taskly-<version>-linux-x64.flatpak` |
@@ -155,7 +154,7 @@ design tokens, and the update contract — all under
 repository gates on every push. The source-controlled
 `taskly-acceptance.rktd` requires the business contract, Glaze build,
 real-window journeys and signed-update evidence on Windows, macOS
-arm64/x64 and Linux (executed by `scripts/acceptance/run-suites.rkt`).
+arm64 and Linux (executed by `scripts/acceptance/run-suites.rkt`).
 
 ## Feedback
 
