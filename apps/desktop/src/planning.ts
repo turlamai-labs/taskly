@@ -138,7 +138,9 @@ export async function bootPlanning():Promise<void>{
     gateText.textContent=tr(...info.message);
     heading.textContent=tr('数据库','Database');summary.textContent='';
     for(const node of [editProject,searchToggle,searchBox,quick,daily,filters,tasks,empty,foot] as HTMLElement[])hide(node,true);
-    // The sidebar stays as an inert skeleton; the gate offers its own actions.
+    // The sidebar stays as an inert skeleton (view names, no counts: nothing
+    // is open yet); the gate offers its own actions.
+    views.replaceChildren(...smartViews.map(v=>{const b=el('button',label(v),'nav-button');b.type='button';return b;}));
     nav.inert=true;compact.inert=true;
     let manage:(()=>void)|undefined;
     if(info.action!=='retry'){
@@ -283,7 +285,7 @@ export async function bootPlanning():Promise<void>{
       tasks.append(section);
     }
     const openCount=items.filter(t=>!t.completed).length;
-    summary.textContent=openCount+tr(' 个待办任务',' open tasks');
+    summary.textContent=openCount+(openCount===1?tr(' 个待办任务',' open task'):tr(' 个待办任务',' open tasks'));
     empty.hidden=items.length>0;
     empty.textContent=query?tr('没有匹配任务。','No matching tasks.'):dailyShown?tr('今天没有待办任务。可以从收件箱安排一项任务。','Nothing due today. Schedule a task from Inbox.'):tr('这里还没有任务。','No tasks here.');
     undo.hidden=undoToken===null;
