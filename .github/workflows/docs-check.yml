@@ -1,0 +1,17 @@
+name: Docs check
+
+# Weekly mechanical hygiene pass: broken relative Markdown links and a
+# release version that drifted. No model quota is spent.
+
+on:
+  schedule:
+    - cron: "23 1 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  docs:
+    uses: turlamai-labs/infra-check/.github/workflows/docs-check.yml@main

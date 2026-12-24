@@ -104,18 +104,31 @@ jobs:
         run: raco test racket/
 
   backend:
-    name: Glaze adapter (${{ runner.os }} compile + tests)
+    name: Glaze adapter (${{ matrix.label }} compile + tests)
     strategy:
       fail-fast: false
       matrix:
-        os: [[self-hosted, Linux, X64], macos-latest, [self-hosted, Windows, X64]]
-    runs-on: ${{ matrix.os }}
+        # matrix values must be scalars, so runner labels travel as JSON text
+        include:
+          - label: Linux
+            os: linux
+            runner: '["self-hosted", "Linux", "X64"]'
+            architecture: x64
+          - label: macOS
+            os: macos-latest
+            runner: '"macos-latest"'
+            architecture: arm64
+          - label: Windows
+            os: windows
+            runner: '["self-hosted", "Windows", "X64"]'
+            architecture: x64
+    runs-on: ${{ fromJSON(matrix.runner) }}
     steps:
       - uses: actions/checkout@v4
       - name: Setup Racket CS 9.3
         uses: Bogdanp/setup-racket@v1.15
         with:
-          architecture: ${{ matrix.os == 'macos-latest' && 'arm64' || 'x64' }}
+          architecture: ${{ matrix.architecture }}
           distribution: full
           variant: CS
           version: '9.3'
