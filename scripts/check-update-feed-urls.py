@@ -12,10 +12,13 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 CANONICAL = "https://github.com/turlamai/taskly"
 OLD_OWNER = "https://github.com/turinglambdaai/taskly"
+# Release assets are served through the Cloudflare download edge in front of
+# the GitHub release; the update feeds stay on the canonical owner.
+ASSET_BASE = "https://dl.jrtx.site/turlamai/taskly"
 
 REQUIRED = {
     "scripts/make-update-manifest.sh":
-        'BASE_URL="${RELEASE_ASSET_BASE_URL:-' + CANONICAL
+        'BASE_URL="${RELEASE_ASSET_BASE_URL:-' + ASSET_BASE
         + '/releases/download/$TAG}"',
     "racket/taskly/updater.rkt":
         '"' + CANONICAL + '/releases/latest/download"',
