@@ -24,7 +24,7 @@ env:
 jobs:
   contract:
     name: Contract preflight (i18n + release metadata + generated surfaces)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v4
       - name: Verify i18n sources are coherent
@@ -57,7 +57,7 @@ jobs:
 
   frontend:
     name: Web UI (type-check + build)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -85,7 +85,7 @@ jobs:
 
   core:
     name: Racket core (planning store, CLI and updater tests)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v4
       - name: Setup Racket CS 9.3
@@ -104,18 +104,31 @@ jobs:
         run: raco test racket/
 
   backend:
-    name: Glaze adapter (${{ matrix.os }} compile + tests)
+    name: Glaze adapter (${{ matrix.label }} compile + tests)
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+        # matrix values must be scalars, so runner labels travel as JSON text
+        include:
+          - label: Linux
+            os: linux
+            runner: '["self-hosted", "Linux", "X64"]'
+            architecture: x64
+          - label: macOS
+            os: macos-latest
+            runner: '"macos-latest"'
+            architecture: arm64
+          - label: Windows
+            os: windows
+            runner: '["self-hosted", "Windows", "X64"]'
+            architecture: x64
+    runs-on: ${{ fromJSON(matrix.runner) }}
     steps:
       - uses: actions/checkout@v4
       - name: Setup Racket CS 9.3
         uses: Bogdanp/setup-racket@v1.15
         with:
-          architecture: ${{ matrix.os == 'macos-latest' && 'arm64' || 'x64' }}
+          architecture: ${{ matrix.architecture }}
           distribution: full
           variant: CS
           version: '9.3'
@@ -249,7 +262,7 @@ jobs:
   package-smoke:
     name: Linux package + HTTP adapter smoke
     needs: [frontend, backend]
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - name: Install WebKitGTK and Xvfb (glaze Linux runtime)
         run: |
