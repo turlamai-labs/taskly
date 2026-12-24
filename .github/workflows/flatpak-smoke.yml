@@ -44,14 +44,14 @@ jobs:
           set -euo pipefail
           # The newest non-draft release's payload for this arch; the smoke
           # test validates the pipeline, not a specific version.
-          VERSION="$(gh release list -R turlamai/taskly --limit 5 --json tagName,isDraft --jq '.[] | select(.isDraft|not) | .tagName' | head -1 | sed 's/^v//')"
+          VERSION="$(gh release list -R turlamai-labs/taskly --limit 5 --json tagName,isDraft --jq '.[] | select(.isDraft|not) | .tagName' | head -1 | sed 's/^v//')"
           if [ -z "${VERSION}" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "::notice::no published release yet; flatpak smoke skipped"
             exit 0
           fi
           echo "Smoke payload version: ${VERSION}"
-          gh release download "v${VERSION}" -R turlamai/taskly \
+          gh release download "v${VERSION}" -R turlamai-labs/taskly \
             -p "taskly-${VERSION}-linux-${ARCH}.tar.gz" -D . --clobber
           # Every published release since the 0.1.0 reset is a glaze payload;
           # the pre-glaze generation guard retired with the former host line (#222).

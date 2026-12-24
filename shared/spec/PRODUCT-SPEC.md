@@ -424,7 +424,7 @@ of softening the Windows/Linux requirement.
   copy confirmation is a transient status message. Diagnostics labels
   are English fixed strings (machine-oriented, like the CLI's `--json`).
   Links open in the system browser through a host whitelist (https only:
-  taskly.jrtx.site, and github.com/turlamai/taskly…); anything else is
+  taskly.jrtx.site, and github.com/turlamai-labs/taskly…); anything else is
   refused.
   Every platform renders the same web layout (single glaze host).
 - Accelerators: Ctrl/⌘+K (search focus) and `/` (search focus outside a

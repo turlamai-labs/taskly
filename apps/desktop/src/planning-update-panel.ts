@@ -3,7 +3,7 @@
 import { appInfo, getSetting, setSetting, checkUpdates, apiPost } from '@taskly/core';
 import { createUpdateCheck } from './update-check';
 type Translate=(zh:string,en:string)=>string;
-const releases='https://github.com/turlamai/taskly/releases/latest';
+const releases='https://github.com/turlamai-labs/taskly/releases/latest';
 const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string):HTMLElementTagNameMap[K]=>{
   const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;
 };

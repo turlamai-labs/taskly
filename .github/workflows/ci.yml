@@ -97,7 +97,7 @@ jobs:
           version: '9.3'
       - name: Install Glaze (shared update lifecycle)
         run: |
-          bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai/glaze.git#${{ env.GLAZE_PIN }}'
+          bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai-labs/glaze.git#${{ env.GLAZE_PIN }}'
       - name: Verify clean installed framework closure
         run: python3 scripts/check-desktop-framework.py --installed
       - name: Core contract tests
@@ -154,9 +154,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${{ runner.os }}" = "Windows" ]; then
-            racket scripts/ci/windows-raco-pkg.rkt install --auto --no-docs 'https://github.com/turlamai/glaze.git#${{ env.GLAZE_PIN }}'
+            racket scripts/ci/windows-raco-pkg.rkt install --auto --no-docs 'https://github.com/turlamai-labs/glaze.git#${{ env.GLAZE_PIN }}'
           else
-            bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai/glaze.git#${{ env.GLAZE_PIN }}'
+            bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai-labs/glaze.git#${{ env.GLAZE_PIN }}'
           fi
       - name: Compile adapter + thin host
         run: raco make backend/main.rkt
@@ -202,7 +202,7 @@ jobs:
         if: runner.os == 'Windows'
         uses: actions/checkout@v4
         with:
-          repository: turlamai/glaze
+          repository: turlamai-labs/glaze
           ref: ${{ env.GLAZE_PIN }}
           path: .glaze-smoke
           persist-credentials: false
@@ -237,7 +237,7 @@ jobs:
           GLAZE_DEBUG: '0'
         run: |
           $old = Join-Path $env:RUNNER_TEMP 'taskly-0.1.0-windows-x64.msi'
-          Invoke-WebRequest -Uri 'https://github.com/turlamai/taskly/releases/download/v0.1.0/taskly-0.1.0-windows-x64.msi' -OutFile $old
+          Invoke-WebRequest -Uri 'https://github.com/turlamai-labs/taskly/releases/download/v0.1.0/taskly-0.1.0-windows-x64.msi' -OutFile $old
           if ((Get-FileHash -LiteralPath $old -Algorithm SHA256).Hash -ne '6d1dd127a67981821279b2a073c99166eb110dd835c3030f3f44fc25d972e4c5') { throw 'Released predecessor checksum mismatch' }
           $version = (Get-Content VERSION -Raw).Trim()
           if ([version]$version -le [version]'0.1.0') { $version = '0.1.1' }
@@ -272,7 +272,7 @@ jobs:
           version: '9.3'
       - name: Install glaze + engine deps
         run: |
-          bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai/glaze.git#${{ env.GLAZE_PIN }}'
+          bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai-labs/glaze.git#${{ env.GLAZE_PIN }}'
       - name: Package (Linux portable)
         run: |
           raco glaze build \

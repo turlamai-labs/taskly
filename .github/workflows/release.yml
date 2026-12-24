@@ -111,7 +111,7 @@ jobs:
           version: '9.3'
       - name: Install glaze + engine deps
         run: |
-          bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai/glaze.git#${{ env.GLAZE_PIN }}'
+          bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai-labs/glaze.git#${{ env.GLAZE_PIN }}'
       # The installer toolchains glaze degrades across: dpkg-deb is stock on
       # ubuntu runners, rpmbuild comes from apt, appimagetool ships as an
       # AppImage (APPIMAGE_EXTRACT_AND_RUN=1 — no FUSE on CI).
@@ -253,7 +253,7 @@ jobs:
           version: '9.3'
       - name: Install glaze + engine deps
         run: |
-          bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai/glaze.git#${{ env.GLAZE_PIN }}'
+          bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai-labs/glaze.git#${{ env.GLAZE_PIN }}'
       - name: Provision Developer ID certificate
         if: env.MACOS_SIGNING_CONFIGURED == 'true'
         env:
@@ -417,7 +417,7 @@ jobs:
       - name: Install glaze + engine deps
         shell: bash
         run: |
-          raco pkg install --auto --no-docs --skip-installed 'https://github.com/turlamai/glaze.git#${{ env.GLAZE_PIN }}'
+          raco pkg install --auto --no-docs --skip-installed 'https://github.com/turlamai-labs/glaze.git#${{ env.GLAZE_PIN }}'
           raco pkg install --auto --no-docs --skip-installed crypto
       # WiX pinned to v5.0.2 (family MSI toolchain): v7 gates builds behind
       # the OSMF EULA acceptance (WIX7015). glaze falls back to NSIS, then
@@ -453,7 +453,7 @@ jobs:
       - name: Checkout pinned Glaze smoke test
         uses: actions/checkout@v4
         with:
-          repository: turlamai/glaze
+          repository: turlamai-labs/glaze
           ref: ${{ env.GLAZE_PIN }}
           path: .glaze-smoke
           persist-credentials: false
@@ -611,7 +611,7 @@ jobs:
           version: '9.3'
       - name: Install Glaze (feed signing + release update suite)
         run: |
-          bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai/glaze.git#${{ env.GLAZE_PIN }}'
+          bash scripts/install-racket-packages-with-retry.sh 'https://github.com/turlamai-labs/glaze.git#${{ env.GLAZE_PIN }}'
       - uses: actions/download-artifact@v4
         with:
           path: artifacts

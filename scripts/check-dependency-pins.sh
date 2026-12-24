@@ -39,12 +39,12 @@ for name in GLAZE_PIN; do
   done < <(
     case "$name" in
 
-      GLAZE_PIN) grep -h -oE 'turlamai/glaze\.git#[0-9a-f]{40}' "${WORKFLOWS[@]}" | sed -E 's/.*#//' ;;
+      GLAZE_PIN) grep -h -oE 'turlamai-labs/glaze\.git#[0-9a-f]{40}' "${WORKFLOWS[@]}" | sed -E 's/.*#//' ;;
     esac
   )
 done
 
-if grep -qiE 'RIVET_PIN|turlamai/rivet\.git|KEEL_PIN|turlamai/keel\.git' "${WORKFLOWS[@]}"; then
+if grep -qiE 'RIVET_PIN|turlamai-labs/rivet\.git|KEEL_PIN|turlamai-labs/keel\.git' "${WORKFLOWS[@]}"; then
   fail "legacy distribution dependency in workflows"
 fi
 

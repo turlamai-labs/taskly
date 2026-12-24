@@ -7,11 +7,11 @@ review. One Racket core drives a single first-party glaze host (web UI)
 on every desktop, an agent-facing CLI, and a single local SQLite file
 you choose.
 
-[![release](https://img.shields.io/github/v/release/turlamai/taskly)](https://github.com/turlamai/taskly/releases/latest) ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey) ![built with](https://img.shields.io/badge/built%20with-Glaze-9333ea) [![CI](https://github.com/turlamai/taskly/actions/workflows/ci.yml/badge.svg)](https://github.com/turlamai/taskly/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
+[![release](https://img.shields.io/github/v/release/turlamai-labs/taskly)](https://github.com/turlamai-labs/taskly/releases/latest) ![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey) ![built with](https://img.shields.io/badge/built%20with-Glaze-9333ea) [![CI](https://github.com/turlamai-labs/taskly/actions/workflows/ci.yml/badge.svg)](https://github.com/turlamai-labs/taskly/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
 
 **English** · [中文](README.zh-CN.md)
 
-The new desktop source line uses [Glaze](https://github.com/turlamai/glaze)
+The new desktop source line uses [Glaze](https://github.com/turlamai-labs/glaze)
 for typed RPC, native GLZ1 transport, windows, tray, hotkeys and signed
 updates. SQLite storage, scheduling, natural-language dates, validation,
 reminder decisions and the CLI live in one Racket CS core. The desktop
@@ -84,7 +84,7 @@ Development preview; no paid checkout is open. A future official desktop purchas
 ## Install
 
 Grab your build from
-[Releases](https://github.com/turlamai/taskly/releases/latest):
+[Releases](https://github.com/turlamai-labs/taskly/releases/latest):
 The installed app is branded **Taskly**; lowercase `taskly` remains the
 CLI/package filename slug and does not change download URLs or data paths.
 
@@ -111,9 +111,9 @@ runtime dependencies — everything else is bundled).
 ## CLI from source
 
 ```bash
-git clone https://github.com/turlamai/taskly.git
+git clone https://github.com/turlamai-labs/taskly.git
 cd taskly
-raco pkg install --auto --no-docs https://github.com/turlamai/glaze.git
+raco pkg install --auto --no-docs https://github.com/turlamai-labs/glaze.git
 racket racket/taskly/planning-cli.rkt init --db ~/tasks.sqlite
 racket racket/taskly/planning-cli.rkt create '{"title":"Buy milk","project":null,"plan":{"schedule":"inbox","start":null,"deadline":null,"recurrence":"none","anchor":null}}' --db ~/tasks.sqlite
 racket racket/taskly/planning-cli.rkt snapshot '{"day":"2026-12-22","view":"inbox","project":null}' --db ~/tasks.sqlite
@@ -129,7 +129,7 @@ your desktop (WebView2 on Windows, WKWebView on macOS, WebKitGTK 4.1 on
 Linux):
 
 ```bash
-raco pkg install --auto --no-docs https://github.com/turlamai/glaze.git
+raco pkg install --auto --no-docs https://github.com/turlamai-labs/glaze.git
 pnpm install && pnpm check && pnpm build   # web UI
 raco glaze build --entry backend/main.rkt --name Taskly \
   --version "$(cat VERSION)" --identifier app.taskly.Taskly --out dist
@@ -160,11 +160,11 @@ arm64/x64 and Linux (executed by `scripts/acceptance/run-suites.rkt`).
 ## Feedback
 
 Taskly is offline-first and ships no telemetry —
-[GitHub issues](https://github.com/turlamai/taskly/issues) are the
+[GitHub issues](https://github.com/turlamai-labs/taskly/issues) are the
 feedback channel, with templates for both
-[bug reports](https://github.com/turlamai/taskly/issues/new?template=bug_report.md)
+[bug reports](https://github.com/turlamai-labs/taskly/issues/new?template=bug_report.md)
 and
-[feature requests](https://github.com/turlamai/taskly/issues/new?template=feature_request.md).
+[feature requests](https://github.com/turlamai-labs/taskly/issues/new?template=feature_request.md).
 The About group in Settings links to the same tracker on every platform.
 
 ## License

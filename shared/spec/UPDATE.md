@@ -153,7 +153,7 @@ Inner manifest (decoded `payload`) — compatible schema-1 manifest:
 - `version` must equal the root `VERSION` file (release preflight checks
   it, along with `product.rktd` and the updater module's embedded identity).
 - Clients fetch
-  `https://github.com/turlamai/taskly/releases/latest/download/update-manifest.json`
+  `https://github.com/turlamai-labs/taskly/releases/latest/download/update-manifest.json`
   (the moving "latest" location; redirect-following is mandatory —
   release assets 302 to the CDN). Artifact URLs inside the
   manifest are pinned to the concrete tag.

@@ -206,7 +206,7 @@
              [path (or (list-ref m 3) "/")])
          (or (string=? host "taskly.jrtx.site")
              (and (string=? host "github.com")
-                  (let ([repo "/turlamai/taskly"])
+                  (let ([repo "/turlamai-labs/taskly"])
                     (or (string=? path repo)
                         (string-prefix? path (string-append repo "/")))))))))
 

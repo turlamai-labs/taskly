@@ -240,7 +240,7 @@ needs one. If repeated UI patterns justify an abstraction later, extract
 the smallest reusable primitive from real Taskly code.
 
 Missing rivet/glaze capabilities surface as upstream issues/PRs against
-`turlamai/rivet` / `turlamai/glaze` as product work hits them; the
+`turlamai-labs/rivet` / `turlamai-labs/glaze` as product work hits them; the
 historical backlog of taskly-driven framework work (and its resolution
 record) is in git history and the upstream issue trackers.
 ### Desktop dependency isolation
