@@ -24,7 +24,7 @@ env:
 jobs:
   contract:
     name: Contract preflight (i18n + release metadata + generated surfaces)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v4
       - name: Verify i18n sources are coherent
@@ -57,7 +57,7 @@ jobs:
 
   frontend:
     name: Web UI (type-check + build)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -85,7 +85,7 @@ jobs:
 
   core:
     name: Racket core (planning store, CLI and updater tests)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - uses: actions/checkout@v4
       - name: Setup Racket CS 9.3
@@ -104,11 +104,11 @@ jobs:
         run: raco test racket/
 
   backend:
-    name: Glaze adapter (${{ matrix.os }} compile + tests)
+    name: Glaze adapter (${{ runner.os }} compile + tests)
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [[self-hosted, Linux, X64], macos-latest, [self-hosted, Windows, X64]]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -249,7 +249,7 @@ jobs:
   package-smoke:
     name: Linux package + HTTP adapter smoke
     needs: [frontend, backend]
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
     steps:
       - name: Install WebKitGTK and Xvfb (glaze Linux runtime)
         run: |
