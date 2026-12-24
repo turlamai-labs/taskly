@@ -71,12 +71,23 @@
      (shape args '(token phase))
      (hasheq 'ok (planning-reminder-ack! s (field args 'token) (field args 'phase)))]
     [(snapshot)
-     (shape args '(day view project))
+     (define with-completed? (hash-has-key? args 'completed))
+     (if with-completed? (shape args '(day view project completed)) (shape args '(day view project)))
+     (define completed (and with-completed? (field args 'completed)))
+     (unless (boolean? completed) (bad "Expected a boolean completed flag."))
      (define view (field args 'view))
      (unless (and (string? view) (member view '("all" "inbox" "today" "upcoming" "anytime" "someday" "logbook" "project")))
        (bad "Unknown planning view."))
      (snapshot->json (planning-snapshot s (day-field args) #:view (string->symbol view)
-                                        #:project (project-field args)))]
+                                        #:project (project-field args) #:completed? completed))]
+    [(counts)
+     (shape args '(day))
+     (let-values ([(views projects) (planning-counts s (day-field args))])
+       (hasheq 'views (let ([out (make-hasheq)])
+                        (for ([v (in-list '(inbox today upcoming anytime someday logbook))])
+                          (hash-set! out v (hash-ref views v 0)))
+                        out)
+               'projects (for/list ([(id n) (in-hash projects)]) (hasheq 'id id 'count n))))]
     [(search)
      (shape args '(day keyword))
      (snapshot->json (planning-search s (day-field args) (field args 'keyword)))]

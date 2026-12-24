@@ -40,6 +40,15 @@
       (check-equal? completed (rpc s "complete" (hasheq 'id id 'day day)))
       (check-equal? (length (hash-ref (today s "all") 'tasks)) 2)
       (check-equal? (rpc s "reopen" (hasheq 'id id)) (hasheq 'status "locked"))
+      ;; Badges follow the same view rules as the lists; completed rows are
+      ;; hidden unless the caller asks for them.
+      (define counts (rpc s "counts" (hasheq 'day day)))
+      (check-equal? (hash-ref counts 'views) (hasheq 'inbox 0 'today 0 'upcoming 1 'anytime 0 'someday 0 'logbook 1))
+      (check-equal? (hash-ref counts 'projects) '())
+      (check-equal? (hash-ref (today s) 'tasks) '())
+      (define with-done (hash-ref (rpc s "snapshot" (hasheq 'day day 'view "today" 'project 'null 'completed #t)) 'tasks))
+      (check-equal? (map (lambda (x) (hash-ref x 'id)) with-done) (list id))
+      (check-exn exn:fail:taskly? (lambda () (rpc s "snapshot" (hasheq 'day day 'view "today" 'project 'null 'completed "yes"))))
       (for ([method '("open" "restore-backup" "execute-sql")])
         (check-exn exn:fail:taskly? (lambda () (rpc s method (hasheq)))))
       (check-exn exn:fail:taskly? (lambda () (rpc s "detail" (hasheq 'id id 'path "/tmp/x"))))

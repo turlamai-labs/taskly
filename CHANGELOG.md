@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- The workspace now matches `design/prototype/planning.html` instead of
+  improvising around it. The startup gate keeps the sidebar skeleton and
+  sits inside the workspace canvas, with the primary action and Settings
+  side by side; Retry appears only when the host can actually re-check.
+- Search is a toggle in the header that filters while you type, and closes
+  when you switch views. The permanent search form is gone.
+- The sidebar lists the six prototype views (no extra "All") with task
+  counts, projects grouped by area with counts, a "＋ New project" button
+  and Settings at the bottom. Narrow windows get a Browse sheet that
+  reaches the remaining views, projects and Settings.
+- Today shows the date, "Completed today · Remaining" progress, the
+  review button on the same line, the focus hint, and the prototype's
+  groups: Overdue, Focus, Due today, Scheduled, Completed.
+- A "Show completed" checkbox replaces always-on completed rows; the
+  sort menu offers Default, Manual and Priority. The summary reads
+  "N open tasks".
+- Task rows use the prototype structure: a drawn check box, project and
+  date metadata, an overdue marker, a star for focus tasks and reorder
+  controls only in manual order. Quick add files Anytime and Someday
+  tasks where the prototype does instead of dropping them into Inbox.
+
 ## [0.4.1] - 2026-12-23
 
 0.4.0 could not open a database written by Taskly 0.1–0.3 and, without a

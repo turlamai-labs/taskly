@@ -79,7 +79,8 @@ Each method takes one JSON object and returns one JSON value.
 
 | Method | Request | Result |
 |---|---|---|
-| `snapshot` | `{"day","view","project"}` | the state object (below) |
+| `snapshot` | `{"day","view","project","completed"?}` | the state object (below); `completed` (host only, default `false`) keeps completed tasks in the list |
+| `counts` | `{"day"}` (host only) | `{"views":{"inbox":n,"today":n,"upcoming":n,"anytime":n,"someday":n,"logbook":n},"projects":[{"id":1,"count":n}]}`: open tasks per view and per project, for navigation badges |
 | `search` | `{"day","keyword"}` | the state object, tasks matching the keyword |
 | `detail` | `{"id"}` | one task detail |
 | `create` | `{"title","project","plan"}` | the created task detail |
@@ -157,6 +158,9 @@ time that needs a deadline; clearing the deadline clears the time.
 
 `view` is one of `all`, `inbox`, `today`, `upcoming`, `anytime`, `someday`,
 `logbook`, `project`. With view `project`, `project` names the project.
+Views other than `logbook` and `all` list open tasks only; pass
+`completed: true` to include completed tasks (the desktop's "Show
+completed" checkbox).
 `focus` lists the day's focus tasks in order; `review` lists the task ids
 completed today, still due today, and waiting in the inbox.
 
