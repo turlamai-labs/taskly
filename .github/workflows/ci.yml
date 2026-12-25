@@ -108,17 +108,33 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-vmpal, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - name: Setup Racket CS 9.3
+        if: runner.os != 'macOS'
         uses: Bogdanp/setup-racket@v1.15
         with:
           architecture: ${{ matrix.os == 'macos-latest' && 'arm64' || 'x64' }}
           distribution: full
           variant: CS
           version: '9.3'
+      - name: Use Racket on the shared macOS runner
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          # Racket is preinstalled in the VMPal macOS virtual machine.
+          version="9.3"
+          case "$version" in stable|current) version=9.3 ;; esac
+          echo "$HOME/tools/racket-$version/bin" >> "$GITHUB_PATH"
+          if [ -d "$HOME/tools/cmake/CMake.app/Contents/bin" ]; then
+            echo "$HOME/tools/cmake/CMake.app/Contents/bin" >> "$GITHUB_PATH"
+          fi
+          # The system openssl is LibreSSL without Ed25519.
+          if [ -d "$HOME/tools/openssl/bin" ]; then
+            echo "$HOME/tools/openssl/bin" >> "$GITHUB_PATH"
+          fi
       # Racket 9.3 occasionally crashes on a malformed GitHub-hosted
       # Windows root-store entry (X509*->C #f). Re-export valid trust anchors
       # from THIS machine as PEM. TLS/hostname verification stays enabled.
