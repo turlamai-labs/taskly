@@ -83,8 +83,9 @@ Development preview; no paid checkout is open. A future official desktop purchas
 
 ## Install
 
-Grab your build from
-[Releases](https://github.com/turlamai-labs/taskly/releases/latest):
+Grab your build from the [product page](https://taskly.jrtx.site/), which serves
+installers through `dl.jrtx.site` ([GitHub Releases](https://github.com/turlamai-labs/taskly/releases/latest) is the fallback and
+carries the release notes):
 The installed app is branded **Taskly**; lowercase `taskly` remains the
 CLI/package filename slug and does not change download URLs or data paths.
 
