@@ -12,7 +12,7 @@ Taskly 是一个本地优先的规划工具：把事情记进收件箱，安排�
 
 提供 macOS、Windows、Linux 桌面预览版。按发布附件标注选择系统与 CPU；移动端和手表端尚未交付。
 
-从[官方 Releases](https://github.com/turlamai-labs/taskly/releases)选择明确标注系统和架构的附件，阅读该版本说明并核对附带校验文件。未列出的附件或平台不视为已交付。预览构建可能没有系统发行者签名或公证；不要为安装而关闭系统安全保护。
+从[产品页](https://taskly.jrtx.site/)下载（文件经 `dl.jrtx.site` 中转），无法访问时改用[官方 Releases](https://github.com/turlamai-labs/taskly/releases)；选择明确标注系统和架构的附件，阅读该版本说明并核对附带校验文件。未列出的附件或平台不视为已交付。预览构建可能没有系统发行者签名或公证；不要为安装而关闭系统安全保护。
 
 - Windows：x64 MSI 会接入开始菜单和“应用和功能”，ZIP 是便携版。当前预览 MSI 没有 Authenticode 签名（没有购买代码签名证书），发行者信任与 SmartScreen 信誉还未达到生产发布标准。安装 MSI 时会自动替换 Taskly 0.2.x（0.1.0 之前的那条产品线）：先移除“应用和功能”里的旧条目及其文件，用户目录下的数据保留。
 - macOS：打开 DMG，把 Taskly 拖入“应用程序”。安装包经过 Developer ID 签名与公证；若 Gatekeeper 拒绝，不要因此关闭 Gatekeeper。

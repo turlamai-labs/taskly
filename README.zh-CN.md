@@ -41,7 +41,7 @@
 - **macOS 发布签名**——当前 tag 发布工作流要求 Developer ID 签名及公证；本地开发构建可能使用 ad-hoc 签名。实际附件的可信状态以对应发布记录为准。
 ## 安装
 
-到 [Releases](https://github.com/turlamai-labs/taskly/releases/latest) 下载你的版本：
+到[产品页](https://taskly.jrtx.site/)下载你的版本——安装包经 `dl.jrtx.site` 中转，无法访问时回退到 [GitHub Releases](https://github.com/turlamai-labs/taskly/releases/latest)，发布说明也在那里：
 
 | 平台 | 便携 zip | 安装器 |
 |---|---|---|
