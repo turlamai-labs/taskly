@@ -2,7 +2,7 @@ Business Source License 1.1
 
 Parameters
 
-Licensor:            TurLamAI (formerly TuringLambdaAI)
+Licensor:            TurLamAI
 Licensed Work:       Taskly (the "Work")
                      The Work is a local desktop task manager application
                      whose source is made available for inspection,
@@ -48,7 +48,7 @@ A copy of the MIT License is reproduced below.
 
 MIT License
 
-Copyright (c) 2026 TurLamAI (formerly TuringLambdaAI)
+Copyright (c) 2026 TurLamAI
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
