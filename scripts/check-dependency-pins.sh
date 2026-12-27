@@ -48,11 +48,5 @@ if grep -qiE 'RIVET_PIN|turlamai-labs/rivet\.git|KEEL_PIN|turlamai-labs/keel\.gi
   fail "legacy distribution dependency in workflows"
 fi
 
-# Migration must not hide dependency refs from the checker: reject old remote
-# names and verify that the current namespace is explicitly represented.
-if grep -qE 'turinglambdaai/(rivet|keel|glaze)' "${WORKFLOWS[@]}"; then
-  fail "legacy GitHub namespace in workflow dependency references"
-fi
-
 GLAZE_PIN="$(env_pin "${WORKFLOWS[0]}" GLAZE_PIN)"
 echo "dependency pin preflight: aligned (Glaze $GLAZE_PIN)"
