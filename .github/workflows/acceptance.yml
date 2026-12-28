@@ -2,10 +2,12 @@ name: Product Acceptance
 
 on:
   push:
+    paths-ignore: ["README.md", "README.zh-CN.md", "site/family.css", "site/family.js", "site/site-kit.version"]
     branches: [main]
   # Validate stacked PRs against their real base as well as PRs into main.
   # Do not let a non-main PR silently bypass the same required suites.
   pull_request:
+    paths-ignore: ["README.md", "README.zh-CN.md", "site/family.css", "site/family.js", "site/site-kit.version"]
   workflow_dispatch:
 
 permissions:
@@ -89,7 +91,7 @@ jobs:
           path: |
             .glaze/verify
             .glaze/acceptance
-          if-no-files-found: warn
+          if-no-files-found: error
 
   macos:
     name: macOS glaze window acceptance (${{ matrix.arch }})
@@ -128,7 +130,7 @@ jobs:
           path: |
             .glaze/verify
             .glaze/acceptance
-          if-no-files-found: warn
+          if-no-files-found: error
 
   linux:
     name: Linux glaze window acceptance
@@ -171,4 +173,4 @@ jobs:
           path: |
             .glaze/verify
             .glaze/acceptance
-          if-no-files-found: warn
+          if-no-files-found: error
