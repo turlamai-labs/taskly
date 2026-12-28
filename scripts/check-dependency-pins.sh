@@ -37,10 +37,7 @@ for name in GLAZE_PIN; do
     [[ "$ref" == "$base" ]] || \
       fail "$name install ref $ref does not match env pin $base"
   done < <(
-    case "$name" in
-
-      GLAZE_PIN) grep -h -oE 'turlamai-labs/glaze\.git#[0-9a-f]{40}' "${WORKFLOWS[@]}" | sed -E 's/.*#//' ;;
-    esac
+    grep -h -oE 'turlamai-labs/glaze\.git#[0-9a-f]{40}' "${WORKFLOWS[@]}" | sed -E 's/.*#//'
   )
 done
 
