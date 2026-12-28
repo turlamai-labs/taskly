@@ -22,7 +22,7 @@ concurrency:
 # references these so a bump is one edit, not a grep-replace across jobs.
 # Glaze provides the host, RPC and signed update lifecycle.
 env:
-  GLAZE_PIN: 3269db79d29b4db396d7e9e082e20090d89c0f37
+  GLAZE_PIN: 56419e619c476efdf7db3b8b56260d674eb05e93
 jobs:
   contract:
     name: Contract preflight (i18n + release metadata + generated surfaces)

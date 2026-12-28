@@ -20,7 +20,7 @@ concurrency:
 
 # Same pins as ci.yml (scripts/check-dependency-pins.sh gates the alignment).
 env:
-  GLAZE_PIN: 3269db79d29b4db396d7e9e082e20090d89c0f37
+  GLAZE_PIN: 56419e619c476efdf7db3b8b56260d674eb05e93
 
 # Executable acceptance: the verify scripts boot
 # the REAL packaged-shape app (thin host + web UI + in-process engine) in a
@@ -90,7 +90,8 @@ jobs:
           name: taskly-acceptance-windows
           path: |
             .glaze/verify
-            .glaze/acceptance
+            .glaze/acceptance/*.json
+            .glaze/acceptance/*.log
           if-no-files-found: error
 
   macos:
@@ -129,7 +130,8 @@ jobs:
           name: taskly-acceptance-macos-${{ matrix.arch }}
           path: |
             .glaze/verify
-            .glaze/acceptance
+            .glaze/acceptance/*.json
+            .glaze/acceptance/*.log
           if-no-files-found: error
 
   linux:
@@ -172,5 +174,6 @@ jobs:
           name: taskly-acceptance-linux
           path: |
             .glaze/verify
-            .glaze/acceptance
+            .glaze/acceptance/*.json
+            .glaze/acceptance/*.log
           if-no-files-found: error

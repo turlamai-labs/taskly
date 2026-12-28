@@ -4,7 +4,8 @@
  ;; ci.yml package-smoke; the UI journeys run in the REAL glaze window on
  ;; every platform (web-ui kind). scripts/acceptance/run-suites.rkt
  ;; executes the suites for the current platform and archives evidence
- ;; under .glaze/acceptance/.
+ ;; under .glaze/acceptance/. Every declared output must be regenerated
+ ;; by its own suite. The runner decodes each PNG before accepting it.
  (requirements
   . (#hasheq((kind . contract) (platforms . (windows macos linux)))
      #hasheq((kind . bridge) (platforms . (windows macos linux)))

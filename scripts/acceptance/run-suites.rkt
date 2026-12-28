@@ -4,11 +4,13 @@
 ;; Reads taskly-acceptance.rktd, runs every suite declared for the current
 ;; platform, and archives per-suite logs plus a summary under
 ;; .glaze/acceptance/. A suite passes only when its command exits 0 AND
-;; every declared evidence file exists afterwards. Any failure exits 1.
+;; every declared file is fresh and every screenshot decodes. Any failure exits 1.
 ;;
 ;; Run from the repository root: racket scripts/acceptance/run-suites.rkt
 
 (require json
+         racket/class
+         racket/draw
          racket/file
          racket/port
          racket/runtime-path
@@ -46,6 +48,18 @@
 (define (expand arg)
   (if (equal? arg "@VERSION@") version arg))
 
+(define (valid-evidence? path)
+  (with-handlers ([exn:fail? (lambda (e)
+                               (eprintf "[acceptance] invalid evidence ~a: ~a\n" path (exn-message e))
+                               #f)])
+    (and (file-exists? path)
+         (positive? (file-size path))
+         (cond
+           [(regexp-match? #rx"[.]png$" path)
+            (define bm (read-bitmap path 'png))
+            (and (send bm ok?) (> (send bm get-width) 100) (> (send bm get-height) 60))]
+           [else #t]))))
+
 (define (run-suite suite)
   (define sid (hash-ref suite 'id))
   (define cmd (map expand (hash-ref suite 'command)))
@@ -53,6 +67,11 @@
   (define log-path (build-path evidence-root (string-append (symbol->string sid) ".log")))
   (define exe (resolve-exe (car cmd)))
   (printf "[acceptance] ~a: ~a\n" sid (string-join cmd " "))
+  ;; Remove only known generated outputs before starting this suite.
+  (for ([ev (in-list (hash-ref suite 'evidence '()))])
+    (unless (regexp-match? #px"^[.]glaze/(verify|acceptance)/[A-Za-z0-9_-]+[.](png|json)$" ev)
+      (error 'taskly-acceptance "unexpected generated path ~a" ev))
+    (when (file-exists? ev) (delete-file ev)))
   (define log-out (open-output-file log-path #:exists 'truncate/replace))
   (define-values (pid _in _out _err)
     (apply subprocess log-out #f log-out exe (cdr cmd)))
@@ -70,7 +89,7 @@
   (define missing-evidence
     (if ok?
         (for/list ([ev (in-list (hash-ref suite 'evidence '()))]
-                   #:unless (file-exists? (build-path (current-directory) ev)))
+                   #:unless (valid-evidence? (build-path (current-directory) ev)))
           ev)
         '()))
   (when (and ok? (pair? missing-evidence))
