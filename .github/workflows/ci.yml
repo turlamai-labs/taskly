@@ -104,6 +104,10 @@ jobs:
         run: python3 scripts/check-desktop-framework.py --installed
       - name: Core contract tests
         run: raco test racket/
+      - name: Release version alignment
+        run: raco glaze check-release-version --carrier VERSION
+      - name: Updater trust-root test
+        run: raco test tests/update-test.rkt
 
   backend:
     name: Glaze adapter (${{ matrix.os }} compile + tests)
