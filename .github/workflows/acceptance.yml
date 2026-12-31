@@ -97,6 +97,7 @@ jobs:
   macos:
     name: macOS glaze window acceptance (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'macos')
     timeout-minutes: 40
     strategy:
       fail-fast: false
