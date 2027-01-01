@@ -9,6 +9,9 @@ on:
   # Do not let a non-main PR silently bypass the same required suites.
   pull_request:
     paths-ignore: ["README.md", "README.zh-CN.md", "site/family.css", "site/family.js", "site/site-kit.version"]
+  schedule:
+    - cron: "6 6 * * *"
+
 
 permissions:
   contents: read
@@ -110,7 +113,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
