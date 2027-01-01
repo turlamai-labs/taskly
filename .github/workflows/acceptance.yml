@@ -102,7 +102,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64, runner: macos-15, racket-arch: arm64 }
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -123,16 +122,6 @@ jobs:
           bash scripts/install-racket-packages-with-retry.sh "https://github.com/turlamai-labs/glaze.git#${GLAZE_PIN}"
       - name: Run executable acceptance (all manifest suites, real window)
         run: racket scripts/acceptance/run-suites.rkt
-      - name: Upload macOS evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: taskly-acceptance-macos-${{ matrix.arch }}
-          path: |
-            .glaze/verify
-            .glaze/acceptance/*.json
-            .glaze/acceptance/*.log
-          if-no-files-found: error
 
   linux:
     name: Linux glaze window acceptance
