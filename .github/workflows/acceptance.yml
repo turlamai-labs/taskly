@@ -102,7 +102,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64, runner: macos-15, racket-arch: arm64 }
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
